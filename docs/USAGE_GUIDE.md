@@ -119,7 +119,7 @@ npm start
    SMTP_USER=no-reply@yourdomain.com
    SMTP_PASS=your16letterapppassword
    ```
-3. Open `http://localhost:3000/dashboard` to inspect sent codes and delivery traces (passwordless locally unless you set `DASHBOARD_PASSWORD` in dOTPost's `.env`).
+3. Open `http://localhost:3000/dashboard` to inspect sent codes and delivery traces (sign in, set `DASHBOARD_PASSWORD`, or opt into local-only public logs with `ALLOW_PUBLIC_DASHBOARD=true`).
 
 ### Optional: Default Template via `otp.config.json`
 Self-hosted instances automatically load `otp.config.json` from the project root if present:

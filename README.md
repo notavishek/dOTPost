@@ -116,7 +116,7 @@ Every route is self-hosted (zero CDNs, self-hosted `IBM Plex Sans` & `IBM Plex M
 
 ### Path B — Self-Host Locally (`http://localhost:3000`)
 
-> **Requires Node.js >= 20.12. Zero database or API key required locally.**
+> **Requires Node.js >= 20.19. Zero database or API key required locally.**
 
 ```bash
 git clone https://github.com/notavishek/dOTPost.git
@@ -127,7 +127,7 @@ npm start
 
 > On Windows PowerShell, use `npm.cmd install` and `npm.cmd start` if script execution policy blocks `npm`.
 
-- Open **http://localhost:3000** for Overview & Sandbox, **http://localhost:3000/studio** for Templates, and **http://localhost:3000/dashboard** for passwordless local logs.
+- Open **http://localhost:3000** for Overview & Sandbox, **http://localhost:3000/studio** for Templates, and **http://localhost:3000/dashboard** for logs (sign in, set `DASHBOARD_PASSWORD`, or explicitly set `ALLOW_PUBLIC_DASHBOARD=true` for local-only unauthenticated access).
 - Need Docker? Run `cp .env.example .env` (fill production secrets) and `docker compose -f docker/docker-compose.yml up --build -d`.
 
 ---

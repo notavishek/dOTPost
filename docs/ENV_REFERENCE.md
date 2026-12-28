@@ -20,7 +20,8 @@ Complete reference of every environment variable supported by **dOTPost**, inclu
 | --- | --- | --- | --- | --- |
 | `PORT` | Config | No | `3000` | HTTP port for `npm start` / Docker. |
 | `OTP_SECRET` | **Sensitive** | **Yes on Vercel / `NODE_ENV=production`** | Random *(dev only)* | 64-char hex HMAC-SHA256 key (min 32 chars, `openssl rand -hex 32`). App refuses to start in prod if missing. |
-| `DASHBOARD_PASSWORD` | **Sensitive** | **Yes on Vercel / `NODE_ENV=production`** | *(passwordless locally)* | Protects instance admin dashboard (`/dashboard?admin=1`) and `/api/admin/*` endpoints. |
+| `DASHBOARD_PASSWORD` | **Sensitive** | **Yes on Vercel / `NODE_ENV=production`** | *(unset locally)* | Protects instance admin dashboard (`/dashboard?admin=1`) and `/api/admin/*` endpoints. |
+| `ALLOW_PUBLIC_DASHBOARD` | Config | No | `false` | Explicit local-dev opt-in (`true`) to expose self-hosted `/api/dashboard/logs` without a password when `DASHBOARD_PASSWORD` is unset. Always ignored on Vercel and `NODE_ENV=production`. |
 | `JWT_SECRET` | **Sensitive** | **Yes in prod** *(unless `ENABLE_AUTH=false`)* | Derived *(dev only)* | 64-char hex signing key (min 32 chars) for 15-min HS256 access tokens. |
 | `ENCRYPTION_KEY` | **Sensitive** | **Yes in prod** *(unless `ENABLE_AUTH=false`)* | Derived *(dev only)* | Dedicated 64-char hex key (min 32 chars) for AES-256-GCM encryption of saved App Passwords (decoupled from `JWT_SECRET`). |
 | `ENABLE_AUTH` | Config | No | `true` | Set `false` on single-admin self-hosted deployments to disable `/auth/*`, `/api/senders`, and `/api/keys`. |

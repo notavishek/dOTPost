@@ -1,8 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { createApp } from '../src/app.js';
+import * as appModule from '../src/app.js';
 import { createMemoryStore } from '../src/store.js';
+
+const { createApp } = appModule;
 
 async function startServer(t, overrides = {}) {
   let clock = overrides.initialClock ?? Date.now();
@@ -92,4 +94,46 @@ test('POST /api/deliverability/check enforces per-IP rate limits via the shared 
 
   // Different IP is unaffected
   assert.equal((await postCheck(instB.base, '198.51.100.6')).status, 200);
+});
+
+test('self-hosted logs require explicit ALLOW_PUBLIC_DASHBOARD=true opt-in and never open in prod/Vercel', async (t) => {
+  assert.equal(typeof appModule.resolveDashboardPublic, 'function');
+  const { resolveDashboardPublic } = appModule;
+
+  // Default outside Vercel with no DASHBOARD_PASSWORD must NOT be public
+  assert.equal(resolveDashboardPublic({}), false);
+  assert.equal(resolveDashboardPublic({ ALLOW_PUBLIC_DASHBOARD: 'false' }), false);
+
+  // Explicit opt-in outside Vercel & non-production allows public logs when no password is set
+  assert.equal(resolveDashboardPublic({ ALLOW_PUBLIC_DASHBOARD: 'true' }), true);
+
+  // Never public when DASHBOARD_PASSWORD is set, or on Vercel, or in NODE_ENV=production
+  assert.equal(
+    resolveDashboardPublic({ ALLOW_PUBLIC_DASHBOARD: 'true', DASHBOARD_PASSWORD: 'secret' }),
+    false,
+  );
+  assert.equal(
+    resolveDashboardPublic({ ALLOW_PUBLIC_DASHBOARD: 'true', VERCEL: '1' }),
+    false,
+  );
+  assert.equal(
+    resolveDashboardPublic({ ALLOW_PUBLIC_DASHBOARD: 'true', NODE_ENV: 'production' }),
+    false,
+  );
+
+  // End-to-end check: default self-hosted env blocks unauthenticated /api/dashboard/logs
+  const closed = await startServer(t, {
+    enableAuth: false,
+    dashboardPublic: resolveDashboardPublic({}),
+  });
+  const closedRes = await fetch(`${closed.base}/api/dashboard/logs`);
+  assert.notEqual(closedRes.status, 200);
+
+  // With explicit opt-in, /api/dashboard/logs returns 200
+  const optedIn = await startServer(t, {
+    enableAuth: false,
+    dashboardPublic: resolveDashboardPublic({ ALLOW_PUBLIC_DASHBOARD: 'true' }),
+  });
+  const openRes = await fetch(`${optedIn.base}/api/dashboard/logs`);
+  assert.equal(openRes.status, 200);
 });

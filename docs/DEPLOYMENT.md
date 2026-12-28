@@ -27,7 +27,7 @@ npm start
 
 > On Windows PowerShell, use `npm.cmd install` and `npm.cmd start` if script execution policy blocks `npm`.
 
-- Zero configuration required for local development (in-memory store, passwordless `/dashboard`, `PERSONAL_GMAIL_DAILY_LIMIT=25`).
+- Zero-database local development out of the box (in-memory store, `PERSONAL_GMAIL_DAILY_LIMIT=25`). Sign up locally or set `DASHBOARD_PASSWORD` to view `/dashboard` logs — unauthenticated public logs are disabled by default unless you explicitly opt in with `ALLOW_PUBLIC_DASHBOARD=true` (local dev only; always ignored on Vercel and `NODE_ENV=production`).
 - For production VPS hosting (`NODE_ENV=production`), copy `.env.example` to `.env` and populate `OTP_SECRET`, `DASHBOARD_PASSWORD`, `JWT_SECRET`, and `ENCRYPTION_KEY` (each >= 32 chars; generate with `openssl rand -hex 32`).
 
 ### Option 2: Docker / Docker Compose (VPS, Cloud Run, Railway, Fly.io)

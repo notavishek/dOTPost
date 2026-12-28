@@ -96,4 +96,4 @@ For rate-limit and lockout keys **only** (never for SMTP delivery):
   Referrer-Policy: no-referrer
   Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'
   ```
-- **Multi-Tenant Isolation:** Every database query for senders, API keys, and logs filters strictly by `user_id` (and Supabase PostgreSQL schemas enable Row-Level Security).
+- **Multi-Tenant Isolation & Self-Hosted Default-Deny Logs:** Every database query for senders, API keys, and logs filters strictly by `user_id` (and Supabase PostgreSQL schemas enable Row-Level Security). Self-hosted logs are **never** public by default — exposing unauthenticated local logs requires an explicit `ALLOW_PUBLIC_DASHBOARD=true` opt-in (always ignored on Vercel, `NODE_ENV=production`, or whenever `DASHBOARD_PASSWORD` is set).

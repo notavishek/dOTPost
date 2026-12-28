@@ -8,6 +8,7 @@ import {
   DEFAULT_RECIPIENT_SEND_LIMIT,
   assertProductionEnv,
   createApp,
+  resolveDashboardPublic,
 } from './src/app.js';
 import { DEFAULT_TEMPLATE, validateTemplate } from './src/email-template.js';
 import { createStoreFromEnv } from './src/store.js';
@@ -164,9 +165,9 @@ const app = createApp({
   blockedSenders,
   accountAutoSuspendFailRate,
   dashboardPassword: process.env.DASHBOARD_PASSWORD || '',
-  // Locally without DASHBOARD_PASSWORD, /dashboard opens directly for zero-friction self-hosting.
-  // If DASHBOARD_PASSWORD is set (or on Vercel), password or SaaS user login is enforced.
-  dashboardPublic: !process.env.VERCEL && !process.env.DASHBOARD_PASSWORD,
+  // Self-hosted public logs are OFF by default; requires explicit ALLOW_PUBLIC_DASHBOARD=true
+  // outside Vercel / NODE_ENV=production when DASHBOARD_PASSWORD is unset.
+  dashboardPublic: resolveDashboardPublic(process.env),
   requireBusinessGmail,
   personalGmailDailyLimit,
   recipientSendLimit,

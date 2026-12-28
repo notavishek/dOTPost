@@ -216,6 +216,17 @@ function parseSendTarget(
 }
 
 /**
+ * Public (unauthenticated) access to self-hosted dashboard logs is OFF by default.
+ * It requires explicit ALLOW_PUBLIC_DASHBOARD=true outside Vercel and NODE_ENV=production,
+ * and only when DASHBOARD_PASSWORD is not set.
+ */
+export function resolveDashboardPublic(env = process.env) {
+  if (env.VERCEL || env.NODE_ENV === 'production') return false;
+  if (env.DASHBOARD_PASSWORD && env.DASHBOARD_PASSWORD.trim()) return false;
+  return env.ALLOW_PUBLIC_DASHBOARD === 'true';
+}
+
+/**
  * Validates required production/serverless environment variables and throws (fails cold) if missing.
  * - On Vercel OR NODE_ENV=production: requires OTP_SECRET (32+ chars), DASHBOARD_PASSWORD,
  *   and (unless ENABLE_AUTH=false) JWT_SECRET (32+ chars) and ENCRYPTION_KEY (32+ chars).
