@@ -799,19 +799,34 @@ export function createUpstashStore({ url, token, fetchImpl = fetch, now = Date.n
   };
 }
 
+function buildPoolConfig(connectionString) {
+  const cfg = {
+    connectionString,
+    max: 5,
+    idleTimeoutMillis: 10_000,
+    connectionTimeoutMillis: 10_000,
+  };
+  try {
+    const parsed = new URL(connectionString);
+    const isLocal = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1';
+    const sslMode = parsed.searchParams.get('sslmode');
+    if (!isLocal && sslMode !== 'disable') {
+      parsed.searchParams.delete('sslmode');
+      cfg.connectionString = parsed.toString();
+      cfg.ssl = { rejectUnauthorized: false };
+    }
+  } catch {
+    // Keep raw connectionString as provided
+  }
+  return cfg;
+}
+
 /**
  * PostgreSQL adapter for SaaS track (users, sessions, sender_configs, api_keys,
  * audit_logs, and durable otp_logs). Compatible with Vercel Postgres / Neon / Supabase.
  */
 export function createPostgresStore({ connectionString, pool: providedPool, now = Date.now }) {
-  const pool =
-    providedPool ||
-    new pg.Pool({
-      connectionString,
-      max: 5,
-      idleTimeoutMillis: 10_000,
-      connectionTimeoutMillis: 10_000,
-    });
+  const pool = providedPool || new pg.Pool(buildPoolConfig(connectionString));
 
   const mapUser = (r) =>
     r
@@ -1257,7 +1272,8 @@ export function createCompositeStore({ kvStore, sqlStore }) {
  */
 export function createStoreFromEnv(env = process.env) {
   const hasUpstash = Boolean(env.UPSTASH_REDIS_REST_URL && env.UPSTASH_REDIS_REST_TOKEN);
-  const hasPostgres = Boolean(env.DATABASE_URL);
+  const postgresUrl = env.DATABASE_URL || env.POSTGRES_URL || env.POSTGRES_PRISMA_URL || '';
+  const hasPostgres = Boolean(postgresUrl);
 
   const kvStore = hasUpstash
     ? createUpstashStore({
@@ -1267,7 +1283,7 @@ export function createStoreFromEnv(env = process.env) {
     : createMemoryStore();
 
   if (hasPostgres) {
-    const sqlStore = createPostgresStore({ connectionString: env.DATABASE_URL });
+    const sqlStore = createPostgresStore({ connectionString: postgresUrl });
     return {
       kind: hasUpstash ? 'upstash+postgres' : 'memory+postgres',
       store: createCompositeStore({ kvStore, sqlStore }),
