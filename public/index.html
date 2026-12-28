@@ -32,8 +32,8 @@
     <main class="wrap page-main">
       <div class="banner err" id="studioError" role="alert" hidden></div>
 
-      <!-- Editorial Hero -->
-      <section class="hero" aria-labelledby="heroTitle">
+      <!-- Editorial Split Hero + #1 Interactive Live OTP Playground -->
+      <section class="hero-split" aria-labelledby="heroTitle">
         <div class="hero-copy">
           <h1 id="heroTitle">Send and verify 6-digit email OTP codes from your own mailbox.</h1>
           <p class="hero-lead">
@@ -44,6 +44,63 @@
             <a href="/dashboard" class="secondary btn-link" id="heroLogsBtn" hidden>View logs</a>
             <a href="https://github.com/notavishek/dOTPost#readme" target="_blank" rel="noopener noreferrer" class="docs-link">Read documentation</a>
           </div>
+        </div>
+
+        <div class="playground-card" aria-label="Interactive OTP sandbox">
+          <div class="pg-head">
+            <div>
+              <h2 class="pg-title">Interactive OTP sandbox</h2>
+              <p class="pg-sub" id="pgHint">Click "Send test code" to feel the full 6-digit verification lifecycle.</p>
+            </div>
+            <span class="pill" id="pgAttempts">0 / 5 attempts</span>
+          </div>
+
+          <div class="pg-controls">
+            <button type="button" class="primary small-btn" id="pgSendBtn">Send test code</button>
+            <button type="button" class="secondary small-btn" id="pgWrongBtn" disabled>Try wrong code</button>
+            <button type="button" class="ghost small-btn" id="pgAutofillBtn" disabled>Auto-fill code</button>
+          </div>
+
+          <div class="pg-toast" id="pgToast" hidden>
+            <div class="pg-toast-head">
+              <span>Simulated inbox · <img src="/logo.png" alt="dOTPost" class="inline-logo inline-logo-sm" /></span>
+              <span class="pg-timer" id="pgTimer">05:00</span>
+            </div>
+            <div class="pg-toast-body">
+              <span class="pg-code" id="pgCodeDisplay">482917</span>
+              <button type="button" class="link inline-link" id="pgUseCodeBtn">Fill into boxes</button>
+            </div>
+          </div>
+
+          <div class="otp-boxes" id="pgOtpBoxes" aria-label="6-digit verification code input">
+            <input id="pgDigit1" name="pgDigit1" type="text" inputmode="numeric" maxlength="1" disabled class="otp-box" aria-label="Digit 1" />
+            <input id="pgDigit2" name="pgDigit2" type="text" inputmode="numeric" maxlength="1" disabled class="otp-box" aria-label="Digit 2" />
+            <input id="pgDigit3" name="pgDigit3" type="text" inputmode="numeric" maxlength="1" disabled class="otp-box" aria-label="Digit 3" />
+            <span class="otp-sep" aria-hidden="true">-</span>
+            <input id="pgDigit4" name="pgDigit4" type="text" inputmode="numeric" maxlength="1" disabled class="otp-box" aria-label="Digit 4" />
+            <input id="pgDigit5" name="pgDigit5" type="text" inputmode="numeric" maxlength="1" disabled class="otp-box" aria-label="Digit 5" />
+            <input id="pgDigit6" name="pgDigit6" type="text" inputmode="numeric" maxlength="1" disabled class="otp-box" aria-label="Digit 6" />
+          </div>
+
+          <div class="pg-feedback" id="pgFeedback" role="status" hidden></div>
+
+          <ol class="pg-trace" aria-label="Simulated delivery trace">
+            <li class="pg-step" id="pgStep1">
+              <span class="pg-step-num">1</span>
+              <span class="pg-step-label">Requested</span>
+              <span class="pg-step-time" id="pgTime1">—</span>
+            </li>
+            <li class="pg-step" id="pgStep2">
+              <span class="pg-step-num">2</span>
+              <span class="pg-step-label">Accepted by Gmail</span>
+              <span class="pg-step-time" id="pgTime2">—</span>
+            </li>
+            <li class="pg-step" id="pgStep3">
+              <span class="pg-step-num">3</span>
+              <span class="pg-step-label" id="pgStep3Label">Pending verification</span>
+              <span class="pg-step-time" id="pgTime3">—</span>
+            </li>
+          </ol>
         </div>
       </section>
 
@@ -115,7 +172,10 @@
 
             <hr class="pane-divider" />
 
-            <h3 class="pane-title">Template and wording</h3>
+            <div class="tpl-heading-row">
+              <h3 class="pane-title">Template and wording</h3>
+              <button type="button" class="ghost tiny-btn" id="surpriseTplBtn" title="Pick a random built-in template">Surprise me</button>
+            </div>
             <div class="mode-switch" role="tablist" aria-label="Template mode">
               <button type="button" role="tab" class="mode-btn active" id="modePreset" data-mode="preset" aria-selected="true">Built-in (12)</button>
               <button type="button" role="tab" class="mode-btn" id="modeCustom" data-mode="custom" aria-selected="false">Custom HTML</button>
@@ -123,6 +183,7 @@
 
             <div id="presetPanel">
               <div id="templateGrid" class="tpl-grid" role="radiogroup" aria-label="Email templates"></div>
+              <p class="muted small tpl-kb-hint">Tip: focus a template and use <code>←</code> <code>→</code> keys to browse.</p>
             </div>
 
             <div id="customPanel" hidden>
@@ -162,24 +223,71 @@
           <aside class="workbench-preview">
             <div class="preview-sticky">
               <div class="preview-head">
-                <h3 class="pane-title">Live preview</h3>
-                <span id="pvTemplateBadge" class="pill">Clean Minimal</span>
-              </div>
-              <div class="preview-frame">
-                <div class="mail-meta">
-                  <div><span>From</span> <b id="pvFrom">Loading…</b></div>
-                  <div><span>Subject</span> <b id="pvSubject">Loading…</b></div>
+                <div class="preview-head-left">
+                  <h3 class="pane-title">Live preview</h3>
+                  <span id="pvTemplateBadge" class="pill">Clean Minimal</span>
                 </div>
-                <iframe id="pvBody" title="Email preview" sandbox=""></iframe>
+                <div class="preview-controls">
+                  <div class="vp-switch" role="group" aria-label="Preview width">
+                    <button type="button" class="vp-btn active" id="pvDesktopBtn" aria-pressed="true">Desktop</button>
+                    <button type="button" class="vp-btn" id="pvMobileBtn" aria-pressed="false">360px</button>
+                  </div>
+                  <button type="button" class="ghost tiny-btn" id="pvDarkBtn" aria-pressed="false">Dark inbox</button>
+                </div>
+              </div>
+              <div class="preview-viewport" id="pvViewport">
+                <div class="preview-frame" id="pvFrame">
+                  <div class="mail-meta">
+                    <div><span>From</span> <b id="pvFrom">Loading…</b></div>
+                    <div><span>Subject</span> <b id="pvSubject">Loading…</b></div>
+                  </div>
+                  <iframe id="pvBody" title="Email preview" sandbox=""></iframe>
+                </div>
               </div>
               <p class="muted small">Rendered via <code>POST /api/preview</code> with sample code <code>482917</code>.</p>
-              <div class="deliverability-bar" id="pvDeliverability" hidden>
-                <span id="pvDeliverabilityText"></span>
-                <span class="deliverability-grade" id="pvDeliverabilityGrade"></span>
+              <div class="xray-panel" id="pvDeliverability" hidden>
+                <button type="button" class="xray-toggle" id="pvXrayToggle" aria-expanded="false" aria-controls="pvXrayBody">
+                  <span id="pvDeliverabilityText">Deliverability X-Ray</span>
+                  <span class="xray-right">
+                    <span class="deliverability-grade" id="pvDeliverabilityGrade">Grade A (100/100)</span>
+                    <span class="xray-caret" id="pvXrayCaret" aria-hidden="true">Inspect</span>
+                  </span>
+                </button>
+                <div class="xray-body" id="pvXrayBody" hidden>
+                  <ul class="xray-list" id="pvXrayList"></ul>
+                </div>
               </div>
             </div>
           </aside>
         </div>
+
+        <!-- #2 Live Sender Domain DNS Inspector (wired to real POST /api/deliverability/check) -->
+        <section class="dns-panel" id="dnsInspector" aria-labelledby="dnsTitle">
+          <div class="dns-head">
+            <div>
+              <h3 class="pane-title" id="dnsTitle">Sender domain DNS inspector</h3>
+              <p class="muted small connect-sub">Runs a live lookup for SPF, Google Workspace DKIM, and DMARC via <code>POST /api/deliverability/check</code>.</p>
+            </div>
+            <form class="dns-form" id="dnsForm">
+              <input id="dnsDomainInput" type="text" placeholder="yourdomain.com" aria-label="Sender domain to inspect" />
+              <button type="submit" class="primary small-btn" id="dnsCheckBtn">Inspect DNS</button>
+            </form>
+          </div>
+          <div class="dns-body" id="dnsResult" hidden>
+            <div class="dns-score-wrap">
+              <div class="dns-score-head">
+                <span class="dns-domain-label" id="dnsDomainLabel"></span>
+                <strong class="dns-score-val" id="dnsScoreVal">0 / 100</strong>
+              </div>
+              <div class="dns-meter">
+                <div class="dns-meter-fill" id="dnsMeterFill"></div>
+              </div>
+              <p class="muted small dns-summary" id="dnsSummary"></p>
+            </div>
+            <div class="dns-cards" id="dnsCards"></div>
+          </div>
+          <div class="banner err dns-error" id="dnsError" role="alert" hidden></div>
+        </section>
 
         <!-- Unified Backend Integration Panel -->
         <section class="connect-panel" id="connect" aria-labelledby="connectTitle">

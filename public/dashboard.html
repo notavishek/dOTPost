@@ -141,6 +141,28 @@
             </div>
           </section>
 
+          <!-- #11 Interactive Proportional Status Filter Bar + 24h Activity Sparkline -->
+          <section class="activity-panel" id="activityPanel" aria-label="Status breakdown and 24-hour activity" hidden>
+            <div class="activity-col">
+              <div class="activity-head">
+                <span class="activity-title">Status breakdown <span class="muted small">(click segment to filter)</span></span>
+                <button type="button" class="link inline-link small" id="segResetBtn" hidden>Reset filter</button>
+              </div>
+              <div class="status-bar" id="statusBar" role="group" aria-label="Filter by status segment"></div>
+              <div class="status-legend" id="statusLegend"></div>
+            </div>
+            <div class="activity-col">
+              <div class="activity-head">
+                <span class="activity-title">Last 24 hours</span>
+                <span class="spark-tooltip" id="sparkTooltip">Hover any bar to inspect</span>
+              </div>
+              <div class="spark-bars" id="sparkBars" aria-label="Hourly message volume"></div>
+              <div class="spark-axis" aria-hidden="true">
+                <span>24h ago</span><span>12h ago</span><span>Now</span>
+              </div>
+            </div>
+          </section>
+
           <section class="toolbar" aria-label="Log filters">
             <div class="log-count" id="logCount">0 messages</div>
             <div class="toolbar-controls">
@@ -160,6 +182,7 @@
               </select>
               <label class="auto-refresh">
                 <input type="checkbox" id="autoRefresh" checked />
+                <span class="live-dot" id="liveDot" aria-hidden="true"></span>
                 <span>Auto-refresh</span>
               </label>
               <button type="button" class="secondary small-btn" id="refreshBtn">
@@ -257,6 +280,19 @@
                 </button>
               </form>
               <p id="quickTestMsg" class="small muted" role="status"></p>
+
+              <!-- #6 Inline Test Code Verify Box (appears right after Send test code succeeds) -->
+              <form id="quickVerifyForm" class="quick-verify-box" hidden>
+                <div class="quick-verify-head">
+                  <strong>Verify the 6-digit code from your inbox</strong>
+                  <span class="muted small" id="quickVerifyTarget"></span>
+                </div>
+                <div class="inline-form">
+                  <input id="quickVerifyCode" type="text" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required placeholder="123456" autocomplete="one-time-code" class="mono-input" aria-label="6-digit OTP code" />
+                  <button type="submit" class="primary small-btn" id="quickVerifyBtn">Verify code</button>
+                </div>
+                <p id="quickVerifyMsg" class="small muted" role="status"></p>
+              </form>
             </div>
 
             <div class="card saas-box">

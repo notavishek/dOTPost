@@ -204,6 +204,10 @@ function renderSenders() {
     emailInput.addEventListener('input', () => {
       sender.email = emailInput.value;
       state.activeSenderIndex = idx;
+      const val = emailInput.value.trim();
+      if (val.includes('@') && $('dnsDomainInput') && !$('dnsDomainInput').dataset.userEdited) {
+        $('dnsDomainInput').value = val.split('@').pop();
+      }
       updateGmailCaution();
       schedulePreview();
       renderConnect();
@@ -254,12 +258,37 @@ function updateGmailCaution() {
   el.innerHTML = `<strong>Use Google Workspace for production:</strong> Personal <code>@gmail.com</code> accounts are limited to roughly 100 recipients/day over external SMTP (500/day web ceiling) and face 12–24 hour lockouts (<code>550 5.4.5</code>) on bursts.${policyNote}`;
 }
 
-// ---------- Template gallery ----------
+// ---------- #3 Visual Mini-Thumbnail Template Gallery + Keyboard Browsing ----------
+function isDarkHex(hex) {
+  const m = String(hex || '').trim().match(/^#([0-9a-f]{6})$/i);
+  if (!m) return false;
+  const n = parseInt(m[1], 16);
+  const lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  return lum < 0.4;
+}
+
+function selectTemplateByIndex(idx, { focus = false } = {}) {
+  if (!state.templates.length) return;
+  const wrapped = ((idx % state.templates.length) + state.templates.length) % state.templates.length;
+  state.selectedTemplateId = state.templates[wrapped].id;
+  if (state.mode !== 'preset') setMode('preset');
+  renderTemplateGallery();
+  if (focus) {
+    const activeBtn = $('templateGrid')?.querySelector('.tpl-card.active');
+    activeBtn?.focus();
+  }
+  schedulePreview();
+  renderConnect();
+}
+
 function renderTemplateGallery() {
   const grid = $('templateGrid');
   grid.innerHTML = '';
-  for (const tpl of state.templates) {
+  state.templates.forEach((tpl, idx) => {
     const active = state.selectedTemplateId === tpl.id;
+    const dark = isDarkHex(tpl.bg);
+    const lineColor = dark ? '#E2E8F0' : '#14213D';
+    const codeBg = dark ? 'rgba(255,255,255,0.12)' : '#F3F6F8';
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'tpl-card' + (active ? ' active' : '');
@@ -267,7 +296,11 @@ function renderTemplateGallery() {
     btn.setAttribute('aria-checked', String(active));
     btn.dataset.id = tpl.id;
     btn.innerHTML = `
-      <span class="tpl-accent" style="background:${tpl.accent}"></span>
+      <span class="tpl-thumb" style="background:${tpl.bg}">
+        <span class="tpl-thumb-bar" style="background:${tpl.accent}"></span>
+        <span class="tpl-thumb-line" style="background:${lineColor}"></span>
+        <span class="tpl-thumb-code" style="background:${codeBg};color:${tpl.accent}">482917</span>
+      </span>
       <span class="tpl-meta">
         <span class="tpl-name"></span>
         <span class="tpl-cat"></span>
@@ -275,14 +308,18 @@ function renderTemplateGallery() {
     `;
     btn.querySelector('.tpl-name').textContent = tpl.name;
     btn.querySelector('.tpl-cat').textContent = tpl.category;
-    btn.addEventListener('click', () => {
-      state.selectedTemplateId = tpl.id;
-      renderTemplateGallery();
-      schedulePreview();
-      renderConnect();
+    btn.addEventListener('click', () => selectTemplateByIndex(idx));
+    btn.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+        e.preventDefault();
+        selectTemplateByIndex(idx + 1, { focus: true });
+      } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        selectTemplateByIndex(idx - 1, { focus: true });
+      }
     });
     grid.appendChild(btn);
-  }
+  });
 }
 
 function setMode(mode) {
@@ -338,8 +375,42 @@ async function updatePreview() {
       'deliverability-grade' + (deliv.score < 60 ? ' err' : deliv.score < 85 ? ' warn' : '');
     $('pvDeliverabilityText').textContent =
       deliv.warnings?.length > 0
-        ? `Deliverability check: ${deliv.warnings[0]}`
-        : 'Deliverability check: plain text included, no spam triggers detected.';
+        ? `Deliverability X-Ray: ${deliv.warnings.length} ${deliv.warnings.length === 1 ? 'warning' : 'warnings'}`
+        : 'Deliverability X-Ray: all inbox checks passed';
+
+    // #4 Populate expandable X-Ray audit checklist
+    const xrayList = $('pvXrayList');
+    if (xrayList) {
+      const subj = String(res.data.subject || '').trim();
+      const lettersOnly = subj.replace(/[^A-Za-z]/g, '');
+      const isAllCaps = lettersOnly.length >= 6 && lettersOnly === lettersOnly.toUpperCase();
+      const hasSpamWarn = (deliv.warnings || []).some((w) => /spam|exclamation|dollar|ACT NOW|URGENT/i.test(w));
+      const checks = [
+        { label: 'Plain-text multipart fallback included', ok: Boolean(res.data.text && res.data.text.trim()) },
+        { label: 'No open-tracking pixel (TRACK_OPENS=false)', ok: !deliv.hasTrackingPixel },
+        { label: 'No spam-trigger phrases or $$$ / !!!', ok: !hasSpamWarn },
+        { label: 'Sentence-case subject (no ALL CAPS)', ok: !isAllCaps },
+        { label: `Minimal link count (${deliv.linkCount ?? 0} links)`, ok: (deliv.linkCount ?? 0) <= 2 },
+        { label: state.mode === 'custom' ? 'Custom HTML allowlist sanitized' : 'Inline-CSS client-safe template', ok: true },
+      ];
+      xrayList.innerHTML = '';
+      for (const item of checks) {
+        const li = document.createElement('li');
+        li.className = 'xray-item';
+        const label = document.createElement('span');
+        label.textContent = item.label;
+        const st = document.createElement('span');
+        st.className = `xray-status ${item.ok ? 'pass' : 'warn'}`;
+        st.textContent = item.ok ? 'PASS' : 'WARN';
+        li.append(label, st);
+        xrayList.appendChild(li);
+      }
+      if (deliv.warnings?.length > 0 && $('pvXrayBody')?.hidden) {
+        $('pvXrayBody').hidden = false;
+        $('pvXrayToggle')?.setAttribute('aria-expanded', 'true');
+        if ($('pvXrayCaret')) $('pvXrayCaret').textContent = 'Hide';
+      }
+    }
   }
 }
 
@@ -724,6 +795,315 @@ $('topLogoutBtn')?.addEventListener('click', async () => {
     window.location.reload();
   }
 });
+
+// ---------- #3 Preview Viewport & Dark Inbox + Surprise Me ----------
+$('surpriseTplBtn')?.addEventListener('click', () => {
+  if (state.templates.length < 2) return;
+  const curIdx = state.templates.findIndex((t) => t.id === state.selectedTemplateId);
+  const offset = 1 + Math.floor(Math.random() * (state.templates.length - 1));
+  selectTemplateByIndex((curIdx < 0 ? 0 : curIdx) + offset);
+});
+
+$('pvDesktopBtn')?.addEventListener('click', () => {
+  $('pvFrame')?.classList.remove('mobile-mode');
+  $('pvDesktopBtn').classList.add('active');
+  $('pvDesktopBtn').setAttribute('aria-pressed', 'true');
+  $('pvMobileBtn').classList.remove('active');
+  $('pvMobileBtn').setAttribute('aria-pressed', 'false');
+});
+
+$('pvMobileBtn')?.addEventListener('click', () => {
+  $('pvFrame')?.classList.add('mobile-mode');
+  $('pvMobileBtn').classList.add('active');
+  $('pvMobileBtn').setAttribute('aria-pressed', 'true');
+  $('pvDesktopBtn').classList.remove('active');
+  $('pvDesktopBtn').setAttribute('aria-pressed', 'false');
+});
+
+$('pvDarkBtn')?.addEventListener('click', (e) => {
+  const frame = $('pvFrame');
+  if (!frame) return;
+  const isDark = frame.classList.toggle('dark-inbox');
+  e.currentTarget.setAttribute('aria-pressed', String(isDark));
+  e.currentTarget.textContent = isDark ? 'Light inbox' : 'Dark inbox';
+});
+
+// ---------- #4 Deliverability X-Ray Toggle ----------
+$('pvXrayToggle')?.addEventListener('click', () => {
+  const body = $('pvXrayBody');
+  if (!body) return;
+  const opening = body.hidden;
+  body.hidden = !opening;
+  $('pvXrayToggle').setAttribute('aria-expanded', String(opening));
+  if ($('pvXrayCaret')) $('pvXrayCaret').textContent = opening ? 'Hide' : 'Inspect';
+});
+
+// ---------- #2 Live Sender Domain DNS Inspector (POST /api/deliverability/check) ----------
+$('dnsDomainInput')?.addEventListener('input', () => {
+  $('dnsDomainInput').dataset.userEdited = '1';
+});
+
+$('dnsForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const domain = ($('dnsDomainInput')?.value || '').trim();
+  const errEl = $('dnsError');
+  const resWrap = $('dnsResult');
+  errEl.hidden = true;
+  if (!domain) {
+    errEl.textContent = 'Enter a domain or sender email (for example, yourdomain.com).';
+    errEl.hidden = false;
+    return;
+  }
+
+  const btn = $('dnsCheckBtn');
+  btn.disabled = true;
+  btn.textContent = 'Checking…';
+  try {
+    const res = await api('/api/deliverability/check', { domain });
+    if (!res.ok || !res.data?.dns) {
+      resWrap.hidden = true;
+      errEl.textContent = res.data?.error || 'Could not inspect DNS records. Check the domain and try again.';
+      errEl.hidden = false;
+      return;
+    }
+    const dns = res.data.dns;
+    if (!dns.valid) {
+      resWrap.hidden = true;
+      errEl.textContent = dns.error || 'Enter a valid domain name (for example, yourdomain.com).';
+      errEl.hidden = false;
+      return;
+    }
+    resWrap.hidden = false;
+    $('dnsDomainLabel').textContent = `${dns.domain} — Inbox readiness`;
+    $('dnsScoreVal').textContent = `${dns.score} / 100`;
+    const fill = $('dnsMeterFill');
+    fill.style.width = `${Math.max(4, dns.score)}%`;
+    fill.className = 'dns-meter-fill' + (dns.score < 50 ? ' err' : dns.score < 90 ? ' warn' : '');
+    $('dnsSummary').textContent =
+      dns.warnings?.length > 0
+        ? dns.warnings[0]
+        : 'SPF, DKIM, and DMARC are all configured for Google Workspace primary-inbox delivery.';
+
+    const cardsEl = $('dnsCards');
+    cardsEl.innerHTML = '';
+    const items = [
+      {
+        title: 'SPF',
+        status: dns.spf.found ? (dns.spf.includesGoogle ? 'ok' : 'warn') : 'err',
+        badge: dns.spf.found ? (dns.spf.includesGoogle ? 'Pass' : 'Check') : 'Missing',
+        detail: dns.spf.record || 'No v=spf1 TXT record found on root domain.',
+        fix: !dns.spf.includesGoogle ? dns.recommended?.spf : null,
+        fixLabel: 'Copy SPF TXT',
+      },
+      {
+        title: 'DKIM (google)',
+        status: dns.dkim.found ? 'ok' : 'err',
+        badge: dns.dkim.found ? 'Pass' : 'Missing',
+        detail: dns.dkim.found
+          ? `Active TXT record at ${dns.dkim.selector}._domainkey.${dns.domain}`
+          : `No TXT record detected at ${dns.dkim.selector}._domainkey.${dns.domain}. Enable in Google Admin Console.`,
+        fix: null,
+      },
+      {
+        title: 'DMARC',
+        status: dns.dmarc.found ? (dns.dmarc.policy && dns.dmarc.policy !== 'none' ? 'ok' : 'warn') : 'err',
+        badge: dns.dmarc.found ? (dns.dmarc.policy === 'none' ? 'p=none' : 'Pass') : 'Missing',
+        detail: dns.dmarc.record || `No TXT record found at _dmarc.${dns.domain}.`,
+        fix: !dns.dmarc.found ? dns.recommended?.dmarc : null,
+        fixLabel: 'Copy DMARC TXT',
+      },
+    ];
+
+    for (const item of items) {
+      const card = document.createElement('div');
+      card.className = 'dns-card';
+      const head = document.createElement('div');
+      head.className = 'dns-card-head';
+      const title = document.createElement('span');
+      title.textContent = item.title;
+      const badge = document.createElement('span');
+      badge.className = `dns-badge ${item.status}`;
+      badge.textContent = item.badge;
+      head.append(title, badge);
+
+      const rec = document.createElement('p');
+      rec.className = 'dns-record';
+      rec.textContent = item.detail;
+
+      card.append(head, rec);
+      if (item.fix) {
+        const copyBtn = document.createElement('button');
+        copyBtn.type = 'button';
+        copyBtn.className = 'secondary tiny-btn';
+        copyBtn.textContent = item.fixLabel;
+        copyBtn.addEventListener('click', () => copyText(item.fix, copyBtn));
+        card.appendChild(copyBtn);
+      }
+      cardsEl.appendChild(card);
+    }
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Inspect DNS';
+  }
+});
+
+// ---------- #1 Interactive Hero OTP Playground ----------
+(() => {
+  const sendBtn = $('pgSendBtn');
+  if (!sendBtn) return;
+  const wrongBtn = $('pgWrongBtn');
+  const autofillBtn = $('pgAutofillBtn');
+  const useCodeBtn = $('pgUseCodeBtn');
+  const toastEl = $('pgToast');
+  const codeDisplay = $('pgCodeDisplay');
+  const timerEl = $('pgTimer');
+  const attemptsEl = $('pgAttempts');
+  const hintEl = $('pgHint');
+  const feedbackEl = $('pgFeedback');
+  const boxesWrap = $('pgOtpBoxes');
+  const boxes = Array.from(boxesWrap.querySelectorAll('.otp-box'));
+
+  let activeCode = '';
+  let attempts = 0;
+  let remainingSec = 300;
+  let timerId = null;
+  let clearWrongTimerId = null;
+
+  const nowTime = () => new Date().toTimeString().slice(0, 8);
+
+  function setStep(num, cls, timeText, labelText) {
+    const step = $(`pgStep${num}`);
+    if (!step) return;
+    step.className = `pg-step${cls ? ` ${cls}` : ''}`;
+    if (timeText !== undefined) $(`pgTime${num}`).textContent = timeText;
+    if (labelText !== undefined && num === 3) $('pgStep3Label').textContent = labelText;
+  }
+
+  function showPgFeedback(msg, ok) {
+    feedbackEl.hidden = false;
+    feedbackEl.textContent = msg;
+    feedbackEl.className = `pg-feedback ${ok ? 'ok' : 'err'}`;
+  }
+
+  function startSandbox() {
+    activeCode = String(Math.floor(100000 + Math.random() * 900000));
+    attempts = 0;
+    remainingSec = 300;
+    clearInterval(timerId);
+    clearTimeout(clearWrongTimerId);
+
+    codeDisplay.textContent = activeCode;
+    timerEl.textContent = '05:00';
+    toastEl.hidden = false;
+    feedbackEl.hidden = true;
+    attemptsEl.textContent = '0 / 5 attempts';
+    hintEl.textContent = 'Enter the 6-digit code below (or test wrong guesses & auto-fill).';
+    wrongBtn.disabled = false;
+    autofillBtn.disabled = false;
+
+    boxes.forEach((b) => {
+      b.disabled = false;
+      b.value = '';
+      b.className = 'otp-box';
+    });
+    boxes[0].focus();
+
+    setStep(1, 'active', nowTime());
+    setStep(2, '', '…');
+    setStep(3, '', '—', 'Pending verification');
+
+    setTimeout(() => setStep(2, 'active', nowTime()), 360);
+
+    timerId = setInterval(() => {
+      remainingSec = Math.max(0, remainingSec - 1);
+      const m = String(Math.floor(remainingSec / 60)).padStart(2, '0');
+      const s = String(remainingSec % 60).padStart(2, '0');
+      timerEl.textContent = `${m}:${s}`;
+      if (remainingSec === 0) {
+        clearInterval(timerId);
+        boxes.forEach((b) => (b.disabled = true));
+        setStep(3, 'err', nowTime(), 'Expired');
+        showPgFeedback('Invalid or expired OTP — 5-minute TTL elapsed.', false);
+      }
+    }, 1000);
+  }
+
+  function evaluateBoxes() {
+    const val = boxes.map((b) => b.value).join('');
+    if (val.length < 6) return;
+    clearTimeout(clearWrongTimerId);
+    if (val === activeCode) {
+      clearInterval(timerId);
+      boxes.forEach((b) => {
+        b.disabled = true;
+        b.className = 'otp-box is-ok';
+      });
+      wrongBtn.disabled = true;
+      autofillBtn.disabled = true;
+      showPgFeedback('Verified! Challenge consumed atomically (single-use).', true);
+      setStep(3, 'ok', nowTime(), 'Verified');
+    } else {
+      attempts += 1;
+      attemptsEl.textContent = `${attempts} / 5 attempts`;
+      boxesWrap.classList.remove('shake');
+      void boxesWrap.offsetWidth;
+      boxesWrap.classList.add('shake');
+      boxes.forEach((b) => (b.className = 'otp-box is-err'));
+      if (attempts >= 5) {
+        clearInterval(timerId);
+        boxes.forEach((b) => (b.disabled = true));
+        wrongBtn.disabled = true;
+        autofillBtn.disabled = true;
+        showPgFeedback('Invalid or expired OTP — challenge destroyed after 5 failed attempts.', false);
+        setStep(3, 'err', nowTime(), 'Exhausted');
+      } else {
+        showPgFeedback('Invalid or expired OTP — generic 400 error (no remaining guesses leaked).', false);
+        clearWrongTimerId = setTimeout(() => {
+          boxes.forEach((b) => {
+            b.value = '';
+            b.className = 'otp-box';
+          });
+          boxes[0].focus();
+        }, 420);
+      }
+    }
+  }
+
+  boxes.forEach((box, idx) => {
+    box.addEventListener('input', () => {
+      box.value = box.value.replace(/\D/g, '').slice(0, 1);
+      if (box.value && idx < 5) boxes[idx + 1].focus();
+      evaluateBoxes();
+    });
+    box.addEventListener('keydown', (e) => {
+      if (e.key === 'Backspace' && !box.value && idx > 0) boxes[idx - 1].focus();
+    });
+    box.addEventListener('paste', (e) => {
+      const digits = (e.clipboardData?.getData('text') || '').replace(/\D/g, '').slice(0, 6);
+      if (digits.length > 1) {
+        e.preventDefault();
+        boxes.forEach((b, i) => (b.value = digits[i] || ''));
+        evaluateBoxes();
+      }
+    });
+  });
+
+  const fillCorrect = () => {
+    if (!activeCode) return;
+    boxes.forEach((b, i) => (b.value = activeCode[i]));
+    evaluateBoxes();
+  };
+
+  sendBtn.addEventListener('click', startSandbox);
+  autofillBtn.addEventListener('click', fillCorrect);
+  useCodeBtn.addEventListener('click', fillCorrect);
+  wrongBtn.addEventListener('click', () => {
+    if (!activeCode) return;
+    const wrong = activeCode === '000000' ? '111111' : '000000';
+    boxes.forEach((b, i) => (b.value = wrong[i]));
+    evaluateBoxes();
+  });
+})();
 
 // ---------- Init ----------
 (async () => {

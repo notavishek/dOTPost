@@ -18,6 +18,7 @@ const state = {
   pollTimer: null,
   closeModalTimer: null,
   lastFocusedEl: null,
+  pendingTestChallenge: null,
 };
 
 function svgIcon(name) {
@@ -402,6 +403,8 @@ async function loadMessages({ showSkeleton = false } = {}) {
   $('statVerified').textContent = String(stats?.verified ?? 0);
   $('statFailed').textContent = String((stats?.failed ?? 0) + (stats?.locked ?? 0));
 
+  renderActivityPanel(stats, logs);
+
   $('logCount').textContent =
     filteredTotal === state.total
       ? `${state.total} ${state.total === 1 ? 'message' : 'messages'}`
@@ -606,7 +609,119 @@ async function loadDirectory() {
   renderDirectory();
 }
 
+// ---------- #11 Proportional Status Breakdown & 24h Sparkline ----------
+function renderActivityPanel(stats = {}, logs = []) {
+  const panel = $('activityPanel');
+  if (!panel) return;
+  const total = Number(stats.total) || 0;
+  panel.hidden = total === 0;
+  if (total === 0) return;
+
+  const verifiedCount = Number(stats.verified) || 0;
+  const failedCount = (Number(stats.failed) || 0) + (Number(stats.locked) || 0);
+  const pendingCount = Math.max(0, total - verifiedCount - failedCount);
+  const currentFilter = $('statusFilter')?.value || 'all';
+
+  if ($('segResetBtn')) $('segResetBtn').hidden = currentFilter === 'all';
+
+  const segments = [
+    { key: 'Verified', label: 'Verified', count: verifiedCount, cls: 'seg-verified' },
+    { key: 'Sent', label: 'Accepted', count: pendingCount, cls: 'seg-sent' },
+    { key: 'Failed', label: 'Failed', count: failedCount, cls: 'seg-failed' },
+  ];
+
+  const barEl = $('statusBar');
+  const legendEl = $('statusLegend');
+  barEl.innerHTML = '';
+  legendEl.innerHTML = '';
+
+  const toggleStatus = (statusKey) => {
+    $('statusFilter').value = currentFilter === statusKey ? 'all' : statusKey;
+    state.offset = 0;
+    loadMessages();
+  };
+
+  for (const seg of segments) {
+    const pct = total > 0 ? Math.round((seg.count / total) * 100) : 0;
+    if (seg.count > 0) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `status-seg ${seg.cls}`;
+      btn.style.width = `${(seg.count / total) * 100}%`;
+      btn.title = `${seg.label}: ${seg.count} (${pct}%) — click to filter`;
+      btn.setAttribute('aria-label', `Filter by ${seg.label} (${seg.count})`);
+      btn.addEventListener('click', () => toggleStatus(seg.key));
+      barEl.appendChild(btn);
+    }
+
+    const lBtn = document.createElement('button');
+    lBtn.type = 'button';
+    lBtn.className = 'legend-btn' + (currentFilter === seg.key ? ' active' : '');
+    const sw = document.createElement('span');
+    sw.className = `legend-swatch ${seg.cls}`;
+    const txt = document.createElement('span');
+    txt.textContent = `${seg.label} ${seg.count} (${pct}%)`;
+    lBtn.append(sw, txt);
+    lBtn.addEventListener('click', () => toggleStatus(seg.key));
+    legendEl.appendChild(lBtn);
+  }
+
+  // Build 24 hourly buckets from loaded logs
+  const nowMs = Date.now();
+  const hourMs = 60 * 60 * 1000;
+  const buckets = Array.from({ length: 24 }, (_, idx) => ({
+    hoursAgo: 23 - idx,
+    total: 0,
+    verified: 0,
+    failed: 0,
+  }));
+  for (const row of logs) {
+    const age = nowMs - (Number(row.createdAt) || 0);
+    if (age < 0 || age >= 24 * hourMs) continue;
+    const ago = Math.floor(age / hourMs);
+    const b = buckets[23 - ago];
+    if (!b) continue;
+    b.total += 1;
+    if (row.status === 'Verified') b.verified += 1;
+    else if (row.status === 'Failed' || row.status === 'Locked') b.failed += 1;
+  }
+
+  const maxBucket = Math.max(1, ...buckets.map((b) => b.total));
+  const sparkWrap = $('sparkBars');
+  const tooltip = $('sparkTooltip');
+  sparkWrap.innerHTML = '';
+  for (const b of buckets) {
+    const bar = document.createElement('button');
+    bar.type = 'button';
+    const pctH = b.total === 0 ? 10 : Math.max(18, Math.round((b.total / maxBucket) * 100));
+    bar.className =
+      'spark-bar' + (b.failed > 0 && b.failed >= b.total / 2 ? ' has-fail' : b.total > 0 ? ' has-data' : '');
+    bar.style.height = `${pctH}%`;
+    const when = b.hoursAgo === 0 ? 'Last hour' : `${b.hoursAgo}h ago`;
+    const info = `${when} — ${b.total} logged · ${b.verified} verified · ${b.failed} failed`;
+    bar.setAttribute('aria-label', info);
+    bar.addEventListener('mouseenter', () => {
+      if (tooltip) tooltip.textContent = info;
+    });
+    bar.addEventListener('focus', () => {
+      if (tooltip) tooltip.textContent = info;
+    });
+    sparkWrap.appendChild(bar);
+  }
+}
+
 // ---------- Signature Element: Delivery Trace ----------
+function formatElapsed(fromTs, toTs) {
+  if (!fromTs || !toTs || toTs < fromTs) return '';
+  const ms = toTs - fromTs;
+  if (ms < 1000) return `+${ms}ms`;
+  const sec = ms / 1000;
+  if (sec < 60) return `+${sec.toFixed(sec < 10 ? 1 : 0)}s`;
+  const m = Math.floor(sec / 60);
+  const rem = Math.round(sec % 60);
+  return `+${m}m ${rem}s`;
+}
+
 function buildDeliveryTraceSteps(log) {
   const events = Array.isArray(log.events) ? log.events : [];
   const findEvent = (types) => events.find((e) => types.includes(e.type));
@@ -627,13 +742,15 @@ function buildDeliveryTraceSteps(log) {
   };
 
   // Step 2: Accepted by Gmail (NEVER labeled "Delivered")
+  const step2At = failEv?.at || sentEv?.at || log.createdAt;
   let step2;
   if (failEv || log.status === 'Failed') {
     step2 = {
       num: '2',
       state: 'error',
       label: 'Rejected by Gmail',
-      time: formatTimestamp(failEv?.at || log.createdAt),
+      latency: formatElapsed(log.createdAt, step2At),
+      time: formatTimestamp(step2At),
       detail: log.error || failEv?.detail || 'Gmail SMTP did not accept this message.',
     };
   } else {
@@ -641,7 +758,8 @@ function buildDeliveryTraceSteps(log) {
       num: '2',
       state: 'done',
       label: 'Accepted by Gmail',
-      time: formatTimestamp(sentEv?.at || log.createdAt),
+      latency: formatElapsed(log.createdAt, step2At),
+      time: formatTimestamp(step2At),
       detail: `Accepted by Gmail SMTP (port 587 STARTTLS) from ${log.from}. SMTP acceptance confirms handoff, not inbox placement.`,
     };
   }
@@ -653,6 +771,7 @@ function buildDeliveryTraceSteps(log) {
       num: '3',
       state: 'success',
       label: 'Verified',
+      latency: formatElapsed(step2At, verifiedEv?.at),
       time: formatTimestamp(verifiedEv?.at),
       detail: 'Recipient submitted the matching 6-digit code via POST /otp/verify.',
     };
@@ -661,6 +780,7 @@ function buildDeliveryTraceSteps(log) {
       num: '3',
       state: 'error',
       label: 'Locked',
+      latency: formatElapsed(step2At, lockedEv?.at),
       time: formatTimestamp(lockedEv?.at),
       detail: lockedEv?.detail || 'Locked after repeated failed verification attempts.',
     };
@@ -669,6 +789,7 @@ function buildDeliveryTraceSteps(log) {
       num: '3',
       state: 'error',
       label: 'Expired',
+      latency: formatElapsed(step2At, expiredEv?.at),
       time: formatTimestamp(expiredEv?.at),
       detail: 'Challenge expired after the 5-minute TTL before verification.',
     };
@@ -677,6 +798,7 @@ function buildDeliveryTraceSteps(log) {
       num: '3',
       state: 'error',
       label: 'Failed',
+      latency: '',
       time: formatTimestamp(failEv?.at || log.createdAt),
       detail: 'No OTP challenge was stored because SMTP handoff failed.',
     };
@@ -685,6 +807,7 @@ function buildDeliveryTraceSteps(log) {
       num: '3',
       state: 'pending',
       label: 'Pending verification',
+      latency: '',
       time: '—',
       detail: 'Waiting for recipient verification via POST /otp/verify (5-minute TTL).',
     };
@@ -721,13 +844,22 @@ async function openDetail(id, triggerEl) {
 
     const head = document.createElement('div');
     head.className = 'trace-head';
+    const labelWrap = document.createElement('span');
+    labelWrap.className = 'trace-label-wrap';
     const label = document.createElement('span');
     label.className = 'trace-label';
     label.textContent = step.label;
+    labelWrap.appendChild(label);
+    if (step.latency) {
+      const lat = document.createElement('span');
+      lat.className = 'trace-latency';
+      lat.textContent = step.latency;
+      labelWrap.appendChild(lat);
+    }
     const time = document.createElement('span');
     time.className = 'trace-time';
     time.textContent = step.time;
-    head.append(label, time);
+    head.append(labelWrap, time);
 
     const detail = document.createElement('p');
     detail.className = 'trace-detail';
@@ -855,7 +987,9 @@ async function openWorkspace() {
 
 function startPolling() {
   stopPolling();
-  if (!$('autoRefresh')?.checked) return;
+  const checked = Boolean($('autoRefresh')?.checked);
+  $('liveDot')?.classList.toggle('paused', !checked);
+  if (!checked) return;
   state.pollTimer = setInterval(() => {
     // Do not detach rows while inspecting a trace or navigating rows by keyboard.
     if (!$('detailModal').hidden) return;
@@ -866,6 +1000,7 @@ function startPolling() {
 }
 
 function stopPolling() {
+  $('liveDot')?.classList.add('paused');
   if (state.pollTimer) {
     clearInterval(state.pollTimer);
     state.pollTimer = null;
@@ -975,12 +1110,15 @@ $('quickTestForm')?.addEventListener('submit', async (e) => {
   e.preventDefault();
   const msg = $('quickTestMsg');
   const btn = $('quickTestBtn');
+  const recipient = $('testRecipient').value.trim();
+  const sender = $('testSenderSelect').value;
   msg.textContent = 'Sending test code…';
   btn.disabled = true;
+  if ($('quickVerifyForm')) $('quickVerifyForm').hidden = true;
   try {
     const res = await fetchJson('/otp/send', {
-      email: $('testRecipient').value.trim(),
-      smtp_user: $('testSenderSelect').value,
+      email: recipient,
+      smtp_user: sender,
       app_name: 'dOTPost Test',
       tags: ['test'],
     });
@@ -988,11 +1126,57 @@ $('quickTestForm')?.addEventListener('submit', async (e) => {
       msg.textContent = res.data.error || 'Could not send test code. Verify sender credentials and retry.';
       return;
     }
-    msg.textContent = 'Test code accepted by Gmail. Open Recent messages to inspect its delivery trace.';
+    msg.textContent = 'Test code accepted by Gmail. Enter the 6 digits below to watch it verify live.';
     $('testRecipient').value = '';
+    if (res.data?.challenge_id && $('quickVerifyForm')) {
+      state.pendingTestChallenge = { challengeId: res.data.challenge_id, email: recipient, smtpUser: sender };
+      $('quickVerifyTarget').textContent = `Sent to ${recipient}`;
+      $('quickVerifyCode').value = '';
+      $('quickVerifyMsg').textContent = '';
+      $('quickVerifyForm').hidden = false;
+      $('quickVerifyCode').focus();
+    }
   } finally {
     btn.disabled = false;
   }
+});
+
+$('quickVerifyForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  if (!state.pendingTestChallenge) return;
+  const code = ($('quickVerifyCode').value || '').replace(/\D/g, '').trim();
+  const msg = $('quickVerifyMsg');
+  if (code.length !== 6) {
+    msg.textContent = 'Enter all 6 digits from your email.';
+    return;
+  }
+  const btn = $('quickVerifyBtn');
+  btn.disabled = true;
+  msg.textContent = 'Verifying…';
+  try {
+    const { challengeId, email, smtpUser } = state.pendingTestChallenge;
+    const res = await fetchJson('/otp/verify', {
+      email,
+      smtp_user: smtpUser,
+      code,
+      challenge_id: challengeId,
+    });
+    if (!res.ok || !res.data?.verified) {
+      msg.textContent = res.data?.error || 'Invalid or expired OTP.';
+      return;
+    }
+    state.pendingTestChallenge = null;
+    msg.innerHTML = 'Verified! <button type="button" class="link inline-link" id="jumpVerifiedTrace">View completed trace in Recent messages</button>';
+    $('jumpVerifiedTrace')?.addEventListener('click', () => openMessages({ sender: smtpUser }));
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$('segResetBtn')?.addEventListener('click', () => {
+  $('statusFilter').value = 'all';
+  state.offset = 0;
+  loadMessages();
 });
 
 $('senderSwitcher').addEventListener('change', (e) => {
