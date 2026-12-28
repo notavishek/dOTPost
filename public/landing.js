@@ -203,151 +203,106 @@ $('copyCloneBtn')?.addEventListener('click', async (e) => {
   });
 })();
 
-// ---------- Scroll-Scrubbed Informative dOTPost Journey (strictly on /) ----------
+// ---------- Scroll-Scrubbed Single-Focus Journey with Smooth Damping (strictly on /) ----------
 (() => {
   const track = $('journeyTrack');
   const primaryPath = $('jPrimaryPath');
   const primaryFill = $('jPrimaryFill');
+  const progressFill = $('jProgressFill');
   const envelope = $('jEnvelope');
+  const nodeSmtp = $('jNodeSmtp');
+  const boxPrimary = $('jBoxPrimary');
   if (!track || !primaryPath || !primaryFill || !envelope) return;
 
   const pathLen = primaryPath.getTotalLength();
   primaryFill.style.strokeDasharray = String(pathLen);
 
-  const digits = Array.from(document.querySelectorAll('.j-digit'));
-  const stamps = [$('jStampSpf'), $('jStampDkim'), $('jStampDmarc'), $('jStampPixel')];
+  const slides = Array.from(document.querySelectorAll('.journey-slide'));
   const jumpBtns = Array.from(document.querySelectorAll('.journey-jump'));
-
-  const PHASES = [
-    {
-      tag: 'Step 1 of 4 — Protecting the code',
-      title: 'Codes are locked before they ever touch storage.',
-      copy: 'Every 6-digit verification code is tied to a unique request and expires automatically in 5 minutes — never saved in plain text anywhere.',
-      meta: 'One-time 6-digit code · Expires in 5 minutes · Never stored in plain text',
-      riskLabel: 'Risk: Database leaks & code guessing',
-      riskText:
-        'If a service stores plain 6-digit codes in its database or logs, anyone with log access can hijack accounts — and bots can brute-force weak codes.',
-      proofs: [
-        'Plain-text codes are never stored in Redis, Postgres, or logs',
-        'Dashboard previews automatically mask every code as ••••••',
-        'Each code self-destructs after 5 wrong guesses or 5 minutes',
-      ],
-    },
-    {
-      tag: 'Step 2 of 4 — Anti-spam & phishing defense',
-      title: 'Cleaned and authenticated so inbox filters trust it.',
-      copy: 'Before any email leaves your mailbox, dOTPost strips unsafe HTML, disables invisible marketing trackers, and aligns with your domain authentication.',
-      meta: 'Clean HTML + plain text · Zero hidden trackers · Domain authenticated',
-      riskLabel: 'Risk: Landing in Spam or phishing abuse',
-      riskText:
-        'Invisible open-tracking pixels, spammy wording, or unverified HTML links quickly send sign-in codes straight to the Spam folder.',
-      proofs: [
-        'Hidden open-tracking pixels stay off by default',
-        'Custom HTML strips scripts, forms, and external links automatically',
-        'Every message includes a clean plain-text fallback version',
-      ],
-    },
-    {
-      tag: 'Step 3 of 4 — Direct encrypted mail delivery',
-      title: 'Leaves straight from your own mailbox over encrypted TLS.',
-      copy: 'Instead of sharing an IP address with strangers, codes travel from your own Gmail or Google Workspace account straight toward Primary Inbox.',
-      meta: 'Encrypted TLS delivery · Your own domain reputation · Primary Inbox route',
-      riskLabel: 'Risk: Shared-IP blacklists & exposed passwords',
-      riskText:
-        'Shared email relays inherit other senders’ spam history, and storing plain sender passwords creates a serious credential leak risk.',
-      proofs: [
-        'Saved Google App Passwords are encrypted at rest and never shown again',
-        'Google Workspace supports up to 2,000 sign-in emails/day per mailbox',
-        'Delivery logs accurately report "Accepted by Gmail" with timestamps',
-      ],
-    },
-    {
-      tag: 'Step 4 of 4 — Single-use verification & bot blocking',
-      title: 'Verified once, destroyed instantly, immune to replay.',
-      copy: 'When your user enters their 6 digits, dOTPost checks and deletes the code in one indivisible step — stopping replay attacks and inbox flooding.',
-      meta: 'Single-use verified · Replay blocked · Alias flood protection active',
-      riskLabel: 'Risk: Parallel race attacks & inbox flooding',
-      riskText:
-        'Attackers can fire dozens of simultaneous guesses to bypass naive attempt counters, or flood a user using Gmail dot and +alias tricks.',
-      proofs: [
-        'Even 20 simultaneous verify requests let at most 1 succeed',
-        'Missing, expired, and wrong codes return one identical message (no leaks)',
-        'Gmail dots and +aliases share the same anti-flood rate limit automatically',
-      ],
-    },
-  ];
-
-  let lastPhase = -1;
   const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  function renderPhaseDetails(idx) {
-    if (idx === lastPhase) return;
-    lastPhase = idx;
-    const p = PHASES[idx];
-    $('jPhaseTag').textContent = p.tag;
-    $('journeyTitle').textContent = p.title;
-    $('jPhaseCopy').textContent = p.copy;
-    $('jCodeMeta').textContent = p.meta;
-    $('jRiskLabel').textContent = p.riskLabel;
-    $('jRiskText').textContent = p.riskText;
-    const list = $('jProofList');
-    list.innerHTML = '';
-    for (const item of p.proofs) {
-      const li = document.createElement('li');
-      li.textContent = item;
-      list.appendChild(li);
-    }
+  let activeSlide = -1;
+  let targetP = 0;
+  let currentP = 0;
+  let rafId = 0;
+  let lastFrameTs = 0;
+
+  function setSlide(idx) {
+    if (idx === activeSlide) return;
+    activeSlide = idx;
+    slides.forEach((s, i) => {
+      const on = i === idx;
+      s.classList.toggle('is-active', on);
+      s.setAttribute('aria-hidden', String(!on));
+    });
     jumpBtns.forEach((b, i) => b.classList.toggle('active', i === idx));
   }
 
-  function renderProgress(rawP) {
-    const p = Math.max(0, Math.min(1, rawP));
-    const pct = Math.round(p * 100);
-    $('jProgressFill').style.width = `${Math.max(4, pct)}%`;
-    $('jPctPill').textContent = `${pct}%`;
+  function applyVisuals(p) {
+    const clamped = Math.max(0, Math.min(1, p));
+    if (progressFill) {
+      progressFill.style.transform = `scaleX(${Math.max(0.02, clamped).toFixed(4)})`;
+    }
 
-    const phaseIdx = p < 0.25 ? 0 : p < 0.52 ? 1 : p < 0.8 ? 2 : 3;
-    renderPhaseDetails(phaseIdx);
+    const slideIdx = clamped < 0.25 ? 0 : clamped < 0.52 ? 1 : clamped < 0.79 ? 2 : 3;
+    setSlide(slideIdx);
 
-    digits.forEach((d, i) => {
-      const revealed = p >= i * 0.03;
-      d.classList.toggle('revealed', revealed);
-      d.classList.toggle('verified', phaseIdx === 3);
-    });
+    const dist = clamped * pathLen;
+    const pt = primaryPath.getPointAtLength(dist);
+    const ahead = primaryPath.getPointAtLength(Math.min(pathLen, dist + 2));
+    const behind = primaryPath.getPointAtLength(Math.max(0, dist - 2));
+    const rawDeg = (Math.atan2(ahead.y - behind.y, ahead.x - behind.x) * 180) / Math.PI;
+    const tilt = Math.max(-9, Math.min(9, rawDeg * 0.6));
 
-    stamps.forEach((s, i) => {
-      const on = p >= 0.14 + i * 0.22;
-      s.classList.toggle('stamped', on);
-    });
+    envelope.setAttribute(
+      'transform',
+      `translate(${pt.x.toFixed(2)}, ${pt.y.toFixed(2)}) rotate(${tilt.toFixed(2)})`,
+    );
+    primaryFill.style.strokeDashoffset = ((1 - clamped) * pathLen).toFixed(2);
 
-    // Envelope glides continuously across the ENTIRE 0% -> 100% scroll!
-    const travelT = p;
-    const pt = primaryPath.getPointAtLength(travelT * pathLen);
-    envelope.setAttribute('transform', `translate(${(pt.x - 18).toFixed(1)}, ${(pt.y - 18).toFixed(1)})`);
-    primaryFill.style.strokeDashoffset = String((1 - travelT) * pathLen);
-
-    $('jNodeSmtp')?.setAttribute('stroke', travelT >= 0.5 ? '#4B7BFF' : '#B8C2CF');
-    $('jBoxPrimary')?.setAttribute('stroke', travelT >= 0.94 ? '#17764A' : '#B8C2CF');
-    $('jBoxPrimary')?.setAttribute('stroke-width', travelT >= 0.94 ? '2.5' : '2');
+    nodeSmtp?.setAttribute('stroke', clamped >= 0.5 ? '#4B7BFF' : '#B8C2CF');
+    boxPrimary?.setAttribute('stroke', clamped >= 0.93 ? '#17764A' : '#B8C2CF');
+    boxPrimary?.setAttribute('stroke-width', clamped >= 0.93 ? '2.5' : '2');
   }
 
-  let rafPending = false;
-  function onScroll() {
+  function readScrollTarget() {
+    const rect = track.getBoundingClientRect();
+    const scrollable = Math.max(1, track.offsetHeight - window.innerHeight);
+    return Math.max(0, Math.min(1, -rect.top / scrollable));
+  }
+
+  function tick(ts) {
+    const dt = lastFrameTs ? Math.min(0.05, (ts - lastFrameTs) / 1000) : 1 / 60;
+    lastFrameTs = ts;
+    const alpha = 1 - Math.exp(-11 * dt);
+    currentP += (targetP - currentP) * alpha;
+
+    if (Math.abs(targetP - currentP) < 0.00035) {
+      currentP = targetP;
+      applyVisuals(currentP);
+      rafId = 0;
+      lastFrameTs = 0;
+      return;
+    }
+
+    applyVisuals(currentP);
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function scheduleSmoothUpdate() {
     if (reducedMotion) return;
-    if (rafPending) return;
-    rafPending = true;
-    requestAnimationFrame(() => {
-      rafPending = false;
-      const rect = track.getBoundingClientRect();
-      const scrollable = Math.max(1, track.offsetHeight - window.innerHeight);
-      renderProgress(-rect.top / scrollable);
-    });
+    targetP = readScrollTarget();
+    if (!rafId) {
+      lastFrameTs = 0;
+      rafId = requestAnimationFrame(tick);
+    }
   }
 
   jumpBtns.forEach((btn, idx) => {
     btn.addEventListener('click', () => {
       if (reducedMotion) {
-        renderProgress([0.08, 0.38, 0.68, 0.98][idx]);
+        currentP = targetP = [0.06, 0.36, 0.68, 0.96][idx];
+        applyVisuals(currentP);
         return;
       }
       const frac = Number(btn.dataset.jump);
@@ -358,11 +313,13 @@ $('copyCloneBtn')?.addEventListener('click', async (e) => {
   });
 
   if (reducedMotion) {
-    renderProgress(0.98);
+    currentP = targetP = 0.06;
+    applyVisuals(currentP);
   } else {
-    window.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', onScroll);
-    renderProgress(0);
+    window.addEventListener('scroll', scheduleSmoothUpdate, { passive: true });
+    window.addEventListener('resize', scheduleSmoothUpdate, { passive: true });
+    currentP = targetP = readScrollTarget();
+    applyVisuals(currentP);
   }
 })();
 

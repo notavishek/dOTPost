@@ -1874,18 +1874,18 @@ details.help ol {
 }
 
 /* ==========================================================================
-   Landing Page Scroll-Scrubbed dOTPost Journey & Sections (Strictly on /)
+   Landing Page Scroll-Scrubbed Single-Focus Journey (Strictly on /)
    ========================================================================== */
 .journey-section {
   position: relative;
-  height: 260vh;
+  height: 300vh;
   padding: var(--space-8) 0;
   border-bottom: 1px solid var(--color-border);
 }
 
 .journey-sticky {
   position: sticky;
-  top: calc(var(--nav-height) + var(--space-4));
+  top: calc(var(--nav-height) + var(--space-5));
 }
 
 @media (max-width: 519px) {
@@ -1901,50 +1901,38 @@ details.help ol {
   padding: var(--space-5);
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-5);
 }
 
 @media (min-width: 640px) {
   .journey-card {
-    padding: var(--space-6);
+    padding: var(--space-8);
+    gap: var(--space-6);
   }
 }
 
-.journey-head {
+.journey-bar {
   display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
+  align-items: center;
   gap: var(--space-4);
-  flex-wrap: wrap;
 }
 
-.journey-kicker {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--color-primary);
-  margin-bottom: 4px;
+.journey-progress-rail {
+  flex: 1;
+  height: 5px;
+  border-radius: var(--radius-control);
+  background: var(--color-paper);
+  border: 1px solid var(--color-border);
+  overflow: hidden;
 }
 
-.journey-title {
-  margin: 0 0 var(--space-1);
-  font-size: var(--text-20);
-  line-height: 1.25;
-  font-weight: 700;
-  letter-spacing: -0.015em;
-}
-
-@media (min-width: 640px) {
-  .journey-title {
-    font-size: var(--text-25);
-  }
-}
-
-.journey-copy {
-  margin: 0;
-  font-size: var(--text-14);
-  color: var(--color-muted);
-  max-width: 68ch;
+.journey-progress-fill {
+  height: 100%;
+  width: 100%;
+  background: var(--color-accent);
+  transform-origin: left center;
+  transform: scaleX(0.02);
+  will-change: transform;
 }
 
 .journey-jumps {
@@ -1962,6 +1950,10 @@ details.help ol {
   border-radius: var(--radius-control);
   background: var(--color-surface-subtle);
   color: var(--color-muted);
+  transition:
+    background-color 180ms var(--ease-out),
+    border-color 180ms var(--ease-out),
+    color 180ms var(--ease-out);
 }
 
 .journey-jump:hover {
@@ -1975,125 +1967,12 @@ details.help ol {
   color: #FFFFFF;
 }
 
-.journey-progress-rail {
-  height: 6px;
+.journey-route-wrap {
   width: 100%;
-  border-radius: var(--radius-control);
-  background: var(--color-paper);
-  border: 1px solid var(--color-border);
-  overflow: hidden;
-}
-
-.journey-progress-fill {
-  height: 100%;
-  width: 4%;
-  background: var(--color-accent);
-}
-
-.journey-stage {
+  padding: var(--space-4) var(--space-3);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-control);
   background: var(--color-surface-subtle);
-  padding: var(--space-4);
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-}
-
-@media (min-width: 640px) {
-  .journey-stage {
-    padding: var(--space-5);
-  }
-}
-
-.journey-top-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  flex-wrap: wrap;
-}
-
-.journey-code-meta {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  color: var(--color-muted);
-  margin-bottom: var(--space-2);
-}
-
-.journey-digits {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.j-digit {
-  width: 36px;
-  height: 42px;
-  display: grid;
-  place-items: center;
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-control);
-  background: var(--color-surface);
-  font-family: var(--font-mono);
-  font-size: 17px;
-  font-weight: 700;
-  color: var(--color-ink);
-  opacity: 0.25;
-  transition:
-    opacity var(--dur-med) var(--ease-out),
-    border-color var(--dur-med) var(--ease-out),
-    background-color var(--dur-med) var(--ease-out),
-    color var(--dur-med) var(--ease-out);
-}
-
-.j-digit.revealed {
-  opacity: 1;
-  border-color: var(--color-primary);
-}
-
-.j-digit.verified {
-  opacity: 1;
-  border-color: var(--color-success);
-  background: var(--color-success-tint);
-  color: var(--color-success);
-}
-
-.journey-stamps {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-.j-stamp {
-  font-family: var(--font-mono);
-  font-size: 12px;
-  font-weight: 600;
-  padding: 4px 10px;
-  border-radius: var(--radius-control);
-  border: 1px solid var(--color-border);
-  background: var(--color-surface);
-  color: var(--color-muted);
-  opacity: 0.3;
-  transform: scale(0.92);
-  transition:
-    opacity 0.25s var(--ease-out),
-    transform 0.25s var(--ease-out),
-    border-color 0.25s var(--ease-out),
-    background-color 0.25s var(--ease-out),
-    color 0.25s var(--ease-out);
-}
-
-.j-stamp.stamped {
-  opacity: 1;
-  transform: scale(1);
-  border-color: var(--color-success-border);
-  background: var(--color-success-tint);
-  color: var(--color-success);
-}
-
-.journey-route-wrap {
-  width: 100%;
   overflow: hidden;
 }
 
@@ -2101,67 +1980,88 @@ details.help ol {
   display: block;
   width: 100%;
   height: auto;
-  max-height: 118px;
+  max-height: 126px;
 }
 
-.journey-details {
+/* Single-Focus Crossfade Slides (CSS grid overlay = zero height shift) */
+.journey-slides {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-3);
+  position: relative;
 }
 
-@media (min-width: 780px) {
-  .journey-details {
-    grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+.journey-slide {
+  grid-area: 1 / 1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  opacity: 0;
+  transform: translateY(10px);
+  pointer-events: none;
+  transition:
+    opacity 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+
+.journey-slide.is-active {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.journey-title {
+  margin: 0;
+  font-size: var(--text-20);
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--color-ink);
+}
+
+@media (min-width: 640px) {
+  .journey-title {
+    font-size: var(--text-25);
   }
 }
 
-.j-detail-box {
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-control);
-  padding: var(--space-3) var(--space-4);
-  min-width: 0;
-}
-
-.j-detail-label {
-  font-size: 12px;
-  font-weight: 700;
-  color: var(--color-muted);
-  margin-bottom: var(--space-2);
-}
-
-.j-label-risk {
-  color: var(--color-error);
-}
-
-.j-label-cover {
-  color: var(--color-success);
-}
-
-.j-detail-text {
+.journey-copy {
   margin: 0;
-  font-size: 13.5px;
+  font-size: var(--text-16);
   line-height: 1.6;
-  color: var(--color-ink);
+  color: var(--color-muted);
+  max-width: 64ch;
 }
 
-.j-proof-list {
-  margin: 0;
-  padding-left: var(--space-4);
+.journey-chip-row {
   display: flex;
-  flex-direction: column;
-  gap: 5px;
-  font-size: 13px;
-  color: var(--color-ink);
-}
-
-.journey-foot {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
   flex-wrap: wrap;
+  gap: var(--space-2);
+  padding-top: var(--space-1);
+}
+
+.j-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: var(--radius-control);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-subtle);
+  color: var(--color-ink);
+}
+
+.j-chip-code {
+  font-family: var(--font-mono);
+  border-color: var(--color-primary-border);
+  background: var(--color-primary-tint);
+  color: var(--color-primary);
+}
+
+.j-chip-ok {
+  border-color: var(--color-success-border);
+  background: var(--color-success-tint);
+  color: var(--color-success);
 }
 
 /* Pillars & Two Paths on Landing Page */

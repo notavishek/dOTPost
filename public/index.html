@@ -49,100 +49,101 @@
         </div>
       </section>
 
-      <!-- Section 2: Scroll-Scrubbed Security & Delivery Journey (Strictly on /) -->
-      <section class="journey-section" id="journeyTrack" aria-labelledby="journeyTitle">
+      <!-- Section 2: Scroll-Scrubbed Single-Focus Journey (Strictly on /) -->
+      <section class="journey-section" id="journeyTrack" aria-label="How dOTPost protects and delivers verification codes">
         <div class="journey-sticky">
           <div class="journey-card">
-            <div class="journey-head">
-              <div>
-                <div class="journey-kicker" id="jPhaseTag">Step 1 of 4 — Protecting the code</div>
-                <h2 class="journey-title" id="journeyTitle">Codes are locked before they ever touch storage.</h2>
-                <p class="journey-copy" id="jPhaseCopy">
-                  Every 6-digit verification code is tied to a unique request and expires automatically in 5 minutes — never saved in plain text anywhere.
-                </p>
+            <div class="journey-bar">
+              <div class="journey-progress-rail" aria-hidden="true">
+                <div class="journey-progress-fill" id="jProgressFill"></div>
               </div>
-              <div class="journey-jumps" role="group" aria-label="Jump to journey step">
+              <div class="journey-jumps" role="group" aria-label="Jump to stage">
                 <button type="button" class="journey-jump active" data-jump="0.06">01</button>
-                <button type="button" class="journey-jump" data-jump="0.34">02</button>
-                <button type="button" class="journey-jump" data-jump="0.66">03</button>
+                <button type="button" class="journey-jump" data-jump="0.36">02</button>
+                <button type="button" class="journey-jump" data-jump="0.68">03</button>
                 <button type="button" class="journey-jump" data-jump="0.96">04</button>
               </div>
             </div>
 
-            <div class="journey-progress-rail" aria-hidden="true">
-              <div class="journey-progress-fill" id="jProgressFill"></div>
+            <!-- Continuous Gliding Mail Route (0% -> 100% smoothly damped on every scroll) -->
+            <div class="journey-route-wrap">
+              <svg viewBox="0 0 800 124" class="journey-svg" aria-hidden="true">
+                <path id="jPrimaryPath" d="M 62 62 C 250 62, 330 34, 435 34 C 540 34, 585 34, 636 34" fill="none" stroke="#D5DCE4" stroke-width="2.5" stroke-dasharray="6 6" />
+                <path id="jPrimaryFill" d="M 62 62 C 250 62, 330 34, 435 34 C 540 34, 585 34, 636 34" fill="none" stroke="#4B7BFF" stroke-width="3" stroke-linecap="round" />
+
+                <path d="M 435 34 C 515 34, 560 96, 656 96" fill="none" stroke="#D5DCE4" stroke-width="1.5" stroke-dasharray="4 5" opacity="0.65" />
+
+                <circle cx="62" cy="62" r="8" fill="#FFFFFF" stroke="#4B7BFF" stroke-width="2.5" />
+                <text x="62" y="94" text-anchor="middle" fill="#556178" font-size="12" font-family="IBM Plex Sans, sans-serif">Your App</text>
+
+                <circle id="jNodeSmtp" cx="435" cy="34" r="8" fill="#FFFFFF" stroke="#B8C2CF" stroke-width="2.5" />
+                <text x="435" y="14" text-anchor="middle" fill="#556178" font-size="12" font-family="IBM Plex Sans, sans-serif">Security &amp; Mail Check</text>
+
+                <rect id="jBoxPrimary" x="660" y="15" width="128" height="38" rx="6" fill="#FFFFFF" stroke="#B8C2CF" stroke-width="2" />
+                <text x="724" y="38" text-anchor="middle" fill="#14213D" font-size="12" font-weight="600" font-family="IBM Plex Sans, sans-serif">Primary Inbox</text>
+
+                <rect x="660" y="78" width="128" height="32" rx="6" fill="#F8FAFD" stroke="#D5DCE4" stroke-width="1.5" />
+                <text x="724" y="98" text-anchor="middle" fill="#556178" font-size="12" text-decoration="line-through" font-family="IBM Plex Sans, sans-serif">Spam folder</text>
+
+                <!-- Gliding dOTPost Geometric Envelope -->
+                <g id="jEnvelope" transform="translate(62, 62)">
+                  <rect x="-18" y="-18" width="36" height="36" rx="7" fill="#14213D" />
+                  <rect x="-11" y="-8" width="22" height="16" rx="2.5" fill="none" stroke="#FFFFFF" stroke-width="2.2" />
+                  <path d="M-9.5 -6L0 1L9.5 -6" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+                  <circle cx="0" cy="1" r="2.3" fill="#4B7BFF" />
+                </g>
+              </svg>
             </div>
 
-            <!-- Visual Animated Stage (envelope moves smoothly on EVERY scroll 0% -> 100%) -->
-            <div class="journey-stage">
-              <div class="journey-top-row">
-                <div class="journey-digits-wrap">
-                  <div class="journey-code-meta" id="jCodeMeta">One-time 6-digit code · Expires in 5 minutes</div>
-                  <div class="journey-digits" id="jDigits" aria-hidden="true">
-                    <span class="j-digit">4</span>
-                    <span class="j-digit">8</span>
-                    <span class="j-digit">2</span>
-                    <span class="otp-sep">-</span>
-                    <span class="j-digit">9</span>
-                    <span class="j-digit">1</span>
-                    <span class="j-digit">7</span>
-                  </div>
+            <!-- Single-Focus Crossfade Stack (shows ONE clear message at a time) -->
+            <div class="journey-slides" id="jSlides">
+              <article class="journey-slide is-active" data-slide="0" aria-hidden="false">
+                <h2 class="journey-title">Codes are locked before they ever touch storage.</h2>
+                <p class="journey-copy">
+                  Plain 6-digit codes are never saved in databases or logs. Every code expires after 5 minutes, self-destructs after 5 wrong guesses, and stays masked as <code>••••••</code> in dashboard previews.
+                </p>
+                <div class="journey-chip-row">
+                  <span class="j-chip j-chip-code">482-917 &rarr; ••••••</span>
+                  <span class="j-chip">5-minute automatic expiry</span>
+                  <span class="j-chip">5 guesses max</span>
                 </div>
+              </article>
 
-                <div class="journey-stamps" aria-label="Security and inbox checks">
-                  <span class="j-stamp" id="jStampSpf">Domain Verified</span>
-                  <span class="j-stamp" id="jStampDkim">Encrypted TLS</span>
-                  <span class="j-stamp" id="jStampDmarc">Anti-Spam Clean</span>
-                  <span class="j-stamp" id="jStampPixel">Single-Use Lock</span>
+              <article class="journey-slide" data-slide="1" aria-hidden="true">
+                <h2 class="journey-title">Cleaned and authenticated so inbox filters trust it.</h2>
+                <p class="journey-copy">
+                  Invisible marketing tracking pixels stay off by default, unsafe scripts or phishing links in custom HTML are stripped automatically, and every message includes a clean plain-text backup.
+                </p>
+                <div class="journey-chip-row">
+                  <span class="j-chip j-chip-ok">Domain Authenticated</span>
+                  <span class="j-chip j-chip-ok">No Tracking Pixels</span>
+                  <span class="j-chip j-chip-ok">Unsafe HTML Stripped</span>
                 </div>
-              </div>
+              </article>
 
-              <!-- SVG Postal Route (Envelope glides smoothly across 0% -> 100% of scroll) -->
-              <div class="journey-route-wrap">
-                <svg viewBox="0 0 800 124" class="journey-svg" aria-hidden="true">
-                  <path id="jPrimaryPath" d="M 62 62 C 250 62, 330 34, 435 34 C 540 34, 585 34, 636 34" fill="none" stroke="#D5DCE4" stroke-width="2.5" stroke-dasharray="6 6" />
-                  <path id="jPrimaryFill" d="M 62 62 C 250 62, 330 34, 435 34 C 540 34, 585 34, 636 34" fill="none" stroke="#4B7BFF" stroke-width="3" stroke-linecap="round" />
-
-                  <path d="M 435 34 C 515 34, 560 96, 656 96" fill="none" stroke="#D5DCE4" stroke-width="1.5" stroke-dasharray="4 5" opacity="0.65" />
-
-                  <circle cx="62" cy="62" r="8" fill="#FFFFFF" stroke="#4B7BFF" stroke-width="2.5" />
-                  <text x="62" y="94" text-anchor="middle" fill="#5A6475" font-size="12" font-family="IBM Plex Sans, sans-serif">Your App</text>
-
-                  <circle id="jNodeSmtp" cx="435" cy="34" r="8" fill="#FFFFFF" stroke="#B8C2CF" stroke-width="2.5" />
-                  <text x="435" y="14" text-anchor="middle" fill="#5A6475" font-size="12" font-family="IBM Plex Sans, sans-serif">Security &amp; Mail Check</text>
-
-                  <rect id="jBoxPrimary" x="660" y="15" width="128" height="38" rx="6" fill="#FFFFFF" stroke="#B8C2CF" stroke-width="2" />
-                  <text x="724" y="38" text-anchor="middle" fill="#14213D" font-size="12" font-weight="600" font-family="IBM Plex Sans, sans-serif">Primary Inbox</text>
-
-                  <rect x="660" y="78" width="128" height="32" rx="6" fill="#F8FAFC" stroke="#D5DCE4" stroke-width="1.5" />
-                  <text x="724" y="98" text-anchor="middle" fill="#5A6475" font-size="12" text-decoration="line-through" font-family="IBM Plex Sans, sans-serif">Spam folder</text>
-
-                  <!-- Gliding dOTPost Geometric Envelope -->
-                  <g id="jEnvelope" transform="translate(44, 44)">
-                    <rect width="36" height="36" rx="7" fill="#14213D" />
-                    <rect x="7" y="10" width="22" height="16" rx="2.5" fill="none" stroke="#FFFFFF" stroke-width="2.2" />
-                    <path d="M8.5 12L18 19L27.5 12" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
-                    <circle cx="18" cy="19" r="2.3" fill="#4B7BFF" />
-                  </g>
-                </svg>
-              </div>
-
-              <!-- Plain-English Security Concern -> How dOTPost Covers It -->
-              <div class="journey-details">
-                <div class="j-detail-box j-concern-box">
-                  <div class="j-detail-label j-label-risk" id="jRiskLabel">Common security risk</div>
-                  <p class="j-detail-text" id="jRiskText"></p>
+              <article class="journey-slide" data-slide="2" aria-hidden="true">
+                <h2 class="journey-title">Sent directly from your own mailbox over encrypted TLS.</h2>
+                <p class="journey-copy">
+                  Instead of sharing an IP address with strangers, codes leave straight from your own Google Workspace address while your saved App Password remains encrypted at rest and never shown again.
+                </p>
+                <div class="journey-chip-row">
+                  <span class="j-chip j-chip-code">no-reply@yourdomain.com</span>
+                  <span class="j-chip">Encrypted TLS delivery</span>
+                  <span class="j-chip">Passwords encrypted at rest</span>
                 </div>
-                <div class="j-detail-box j-cover-box">
-                  <div class="j-detail-label j-label-cover" id="jCoverLabel">How dOTPost covers it</div>
-                  <ul class="j-proof-list" id="jProofList"></ul>
-                </div>
-              </div>
-            </div>
+              </article>
 
-            <div class="journey-foot">
-              <span class="muted small" id="jFootHint">Scroll down to follow the mail from your app to Primary Inbox, or click 01–04.</span>
-              <span class="pill" id="jPctPill">0%</span>
+              <article class="journey-slide" data-slide="3" aria-hidden="true">
+                <h2 class="journey-title">Verified once, destroyed instantly, immune to bots.</h2>
+                <p class="journey-copy">
+                  Checking and deleting a code happens in one indivisible step — blocking parallel guessing bursts, replay reuse, and Gmail dot or <code>+alias</code> inbox flooding.
+                </p>
+                <div class="journey-chip-row">
+                  <span class="j-chip j-chip-ok">Requested</span>
+                  <span class="j-chip j-chip-ok">Accepted by Gmail</span>
+                  <span class="j-chip j-chip-ok">Verified once</span>
+                </div>
+              </article>
             </div>
           </div>
         </div>
