@@ -1,0 +1,94 @@
+<p align="center">
+  <a href="../README.md">Overview</a> &nbsp;·&nbsp;
+  <a href="USAGE_GUIDE.md">Usage Guide</a> &nbsp;·&nbsp;
+  <a href="API_REFERENCE.md">API Reference</a> &nbsp;·&nbsp;
+  <strong>Security</strong> &nbsp;·&nbsp;
+  <a href="DNS_DELIVERABILITY.md">Deliverability</a> &nbsp;·&nbsp;
+  <a href="DEPLOYMENT.md">Deployment</a> &nbsp;·&nbsp;
+  <a href="ENV_REFERENCE.md">Env Reference</a>
+</p>
+
+# Security Architecture
+
+Security is enforced at every layer of **dOTPost** — from cold-start environment validation to atomic Redis Lua verification and strict HTML sanitization. Every control below is covered by automated regression tests in [`test/`](../test/) (**79 passing tests**).
+
+---
+
+## 1. Production Cold-Fail (`assertProductionEnv`)
+
+When running on Vercel (`VERCEL=1`) or with `NODE_ENV=production`, **dOTPost refuses to start** if any required secret is missing or weak:
+
+- `OTP_SECRET` — Mandatory, **>= 32 characters** (`openssl rand -hex 32`).
+- `DASHBOARD_PASSWORD` — Mandatory.
+- `JWT_SECRET` — Mandatory when `ENABLE_AUTH !== 'false'`, **>= 32 characters**.
+- `ENCRYPTION_KEY` — Mandatory when `ENABLE_AUTH !== 'false'`, **>= 32 characters**, decoupled from `JWT_SECRET` so rotating JWT signing keys never breaks encrypted App Passwords.
+- `UPSTASH_REDIS_REST_URL` & `UPSTASH_REDIS_REST_TOKEN` — Mandatory on Vercel (in-memory storage stays permitted for local development).
+
+---
+
+## 2. Challenge-Bound Atomic OTP Cryptography
+
+- **Random generation:** 6-digit codes generated with `crypto.randomInt(100000, 1000000)` and paired with a random 128-bit `challenge_id` (`crypto.randomBytes(16).toString('hex')`).
+- **Context-bound HMAC-SHA256:** Stored digest is `HMAC-SHA256(OTP_SECRET, [challenge_id, normSender, normRecipient, purpose, tenantId, code])`. Plain-text OTP codes are **never stored** in Redis, PostgreSQL, or logs.
+- **Zero TOCTOU Race Condition:**
+  - On Upstash Redis, `POST /otp/verify` executes a **single atomic Lua `EVAL` script** that checks expiry, compares the HMAC digest, increments `attempts`, and deletes the key on success or when `attempts >= 5`.
+  - Tested with **20 parallel concurrent verify requests** — at most **1** can ever succeed, and attempt counts never exceed 5.
+- **No Oracle / Enumeration Leaks:**
+  - Missing, expired, wrong-code, and wrong-challenge verification attempts return **one identical response**: `400 { "verified": false, "error": "Invalid or expired OTP" }` (no `attempts_left` leaked).
+  - Guesses with an unknown `challenge_id` or mismatched target **never count** toward any recipient's 24-hour lockout (preventing third-party lockout DoS).
+- **Redacted Previews:** Dashboard logs store an HTML preview rendered with `••••••` in place of the real code.
+
+---
+
+## 3. Shared-Store Atomic Rate Limits & Abuse Controls
+
+All rate limits, quotas, and lockouts run inside the shared store (atomic Redis Lua `EVAL` with self-healing `PTTL` expiry on Upstash; synchronous atomic maps locally):
+
+| Control | Default Limit | Scope |
+| --- | --- | --- |
+| Global OTP IP limit | **100 req / 15 min** | Per client IP on `/otp/*` |
+| Per-sender + recipient send limit | **5 sends / 15 min** | Per `normSender:normRecipient` |
+| Cross-sender per-recipient send limit | **10 sends / 15 min** | Per `normRecipient` across **all** senders (`RECIPIENT_SEND_LIMIT`) |
+| Global daily send cap | **1,000 sends / 24h** | Entire instance (`GLOBAL_DAILY_SEND_LIMIT`) |
+| Brute-force failure lockout | **15 wrong guesses / 24h** | Per `normSender:normRecipient` (resets on valid verify) |
+| Auth endpoint limit | **15 attempts / 15 min** | Per IP **and** per email on `/auth/*` |
+| Dashboard admin login limit | **15 attempts / 15 min** | Per IP on `/api/dashboard/login` |
+| Personal `@gmail.com` daily cap | **`0` (blocked) in prod / `25` in dev** | Per normalized personal Gmail sender |
+| SaaS per-account tiered quota | **20/hr, 100/day** (new) → **100/hr, 500/day** (after 7 days) | Per SaaS user (`MAX_SENDERS_PER_ACCOUNT=3`, `MAX_API_KEYS_PER_ACCOUNT=5`) |
+
+### Gmail Dot & `+suffix` Limit Normalization
+For rate-limit and lockout keys **only** (never for SMTP delivery):
+- All addresses are lowercased.
+- For `@gmail.com` and `@googlemail.com`, dots (`.`) and `+suffix` tags are stripped from the local part and `googlemail.com` is unified to `gmail.com` (so `a.b+1@gmail.com` and `ab+2@googlemail.com` share the exact same flood counter while delivering to the original address).
+
+---
+
+## 4. Phishing & Open-Relay Protection
+
+- **API Key Gate (`REQUIRE_API_KEY`):** Mandatory on Vercel (`true` by default); optional locally or backed by `STATIC_API_KEY` on self-hosted servers.
+- **Verified Signup (`REQUIRE_VERIFIED_ACCOUNT`):** Mandatory on Vercel — new email signups must verify their account email via OTP before creating API keys, saving senders, or sending OTPs (Google and GitHub OAuth accounts with verified emails are marked verified automatically). Optional DNS TXT sender-domain verification is available via `POST /api/senders/:id/verify-domain`.
+- **Strict `sanitize-html` Allowlist:**
+  - Replaces regex filtering with `sanitize-html` enforcing strict allowlists for tags, attributes, URL schemes (`https`, `mailto`), and inline CSS properties.
+  - Strips `<script>`, `<iframe>`, `<object>`, `<embed>`, `<svg>`, `<math>`, `<form>`, `<style>`, `<meta>`, `<base>`, `<link>`, `<noscript>`, `on*` handlers, encoded `javascript:`/`data:` URIs, and CSS `expression()`.
+  - **Anti-Phishing Defaults:** `<a>` and `<img>` in `custom_html` are stripped (`ALLOW_CUSTOM_HTML_LINKS=false`) and URLs in `subject`/`message`/`footer` are rejected (`ALLOW_TEXT_URLS=false`). When links are explicitly enabled, `href`/`src` are restricted to `https://` on the sender's own domain.
+- **Kill Switches & Auto-Suspension:**
+  - `BLOCKED_SENDERS` blocks individual addresses (`bad@example.com`) or whole domains (`@bad.com`).
+  - `POST /api/admin/users/:id/suspend` immediately revokes all sessions and blocks JWTs and API keys (`403 ACCOUNT_SUSPENDED`).
+  - `ACCOUNT_AUTO_SUSPEND_FAIL_RATE` and `SENDER_FAIL_RATE_THRESHOLD` automatically pause or suspend abusive senders with high bounce/failure ratios.
+
+---
+
+## 5. Authentication, OAuth & Encryption at Rest
+
+- **Passwords:** Hashed with **Argon2id** (`@node-rs/argon2`). Signup enforces 5 constraints (10+ chars, uppercase, lowercase, number, symbol).
+- **Sessions:** Short-lived **15-minute HS256 JWT** access cookies + **14-day rotating one-time refresh tokens** (hashed in DB; reusing a rotated token revokes every session for that user). Cookies use `HttpOnly; SameSite=Strict; Path=/` (and `Secure` over HTTPS).
+- **OAuth 2.0:** Google OAuth uses **PKCE (`S256`)** + state cookie validation; GitHub OAuth requires a verified primary email address.
+- **Saved Sender Passwords:** Encrypted with **AES-256-GCM** using dedicated `ENCRYPTION_KEY` (random 12-byte IV + 16-byte authentication tag per write). Never returned by any API endpoint.
+- **API Keys:** Generated with 192 bits of entropy (`otp_live_…`), displayed once at creation, and stored exclusively as SHA-256 hashes.
+- **Headers & CSP:**
+  ```text
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'
+  ```
+- **Multi-Tenant Isolation:** Every database query for senders, API keys, and logs filters strictly by `user_id` (and Supabase PostgreSQL schemas enable Row-Level Security).
