@@ -11,18 +11,29 @@ async function startServer(t, overrides = {}) {
   let clock = overrides.initialClock ?? Date.now();
   const store = overrides.store || createMemoryStore({ now: () => clock });
   const sent = [];
+  const transportConfigs = [];
+  const pendingBackground = [];
   const app = createApp({
     store,
     now: () => clock,
     otpSecret: '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
     jwtSecret: 'fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210',
     encryptionKey: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
-    createTransport: ({ auth }) => ({
-      sendMail: async (message) => {
-        sent.push({ ...message, auth });
-      },
-      close() {},
-    }),
+    waitUntil: (p) => {
+      pendingBackground.push(Promise.resolve(p));
+    },
+    createTransport: (cfg) => {
+      transportConfigs.push(cfg);
+      return {
+        sendMail: async (message) => {
+          if (overrides.sendDelayMs) {
+            await new Promise((r) => setTimeout(r, overrides.sendDelayMs));
+          }
+          sent.push({ ...message, auth: cfg.auth });
+        },
+        close() {},
+      };
+    },
     resolveTxt: async () => [['v=spf1 include:_spf.google.com ~all']],
     ...overrides,
   });
@@ -33,6 +44,14 @@ async function startServer(t, overrides = {}) {
     base: `http://127.0.0.1:${server.address().port}`,
     store,
     sent,
+    transportConfigs,
+    pendingBackground,
+    flushBackground: async () => {
+      while (pendingBackground.length > 0) {
+        const batch = pendingBackground.splice(0);
+        await Promise.allSettled(batch);
+      }
+    },
     advance: (ms) => {
       clock += ms;
     },
@@ -258,7 +277,7 @@ test('password reset requires SYSTEM_SMTP_*, returns identical response for miss
   assert.equal(noSmtp.sent.length, 0);
 
   // 2. With SYSTEM_SMTP_*, identical response whether account exists or not
-  const { base, sent } = await startServer(t, {
+  const { base, sent, flushBackground } = await startServer(t, {
     enableAuth: true,
     baseUrl: 'https://dotpost.example.com',
     systemSmtp: { user: 'system@dotpost.example.com', pass: 'abcdefghijklmnop' },
@@ -289,6 +308,7 @@ test('password reset requires SYSTEM_SMTP_*, returns identical response for miss
   assert.equal(reqExisting.status, 200);
   assert.equal(reqMissing.status, 200);
   assert.deepEqual(bodyExisting, bodyMissing);
+  await flushBackground();
   assert.equal(sent.length, 1);
   assert.equal(sent[0].auth.user, 'system@dotpost.example.com');
   assert.equal(sent[0].to, 'alice@example.com');
@@ -327,7 +347,7 @@ test('password reset requires SYSTEM_SMTP_*, returns identical response for miss
 });
 
 test('password reset token is single-use, expires, and revokes sessions, access tokens, and API keys on success', async (t) => {
-  const { base, sent, advance } = await startServer(t, {
+  const { base, sent, advance, flushBackground } = await startServer(t, {
     enableAuth: true,
     requireApiKey: true,
     baseUrl: 'https://dotpost.example.com',
@@ -368,6 +388,7 @@ test('password reset token is single-use, expires, and revokes sessions, access 
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ email: 'bob@example.com' }),
   });
+  await flushBackground();
   const expiredToken = sent.at(-1).text.match(/reset_token=([A-Za-z0-9_-]+)/)?.[1];
   assert.ok(expiredToken, 'reset email should contain reset_token');
 
@@ -385,6 +406,7 @@ test('password reset token is single-use, expires, and revokes sessions, access 
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ email: 'bob@example.com' }),
   });
+  await flushBackground();
   const freshToken = sent.at(-1).text.match(/reset_token=([A-Za-z0-9_-]+)/)?.[1];
   assert.ok(freshToken);
 
@@ -569,4 +591,91 @@ test('package.json does not include unused express-rate-limit dependency', () =>
   const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
   assert.equal(pkg.dependencies?.['express-rate-limit'], undefined);
   assert.equal(pkg.devDependencies?.['express-rate-limit'], undefined);
+});
+
+test('password reset requires BASE_URL (503 if unset), ignores spoofed X-Forwarded-Host, enforces requireTLS + timeouts, and avoids SMTP timing oracle via waitUntil', async (t) => {
+  // 1. Without BASE_URL, every reset request returns 503 even with SYSTEM_SMTP_* and spoofed X-Forwarded-Host
+  const noBase = await startServer(t, {
+    enableAuth: true,
+    baseUrl: '',
+    systemSmtp: { user: 'system@dotpost.example.com', pass: 'abcdefghijklmnop' },
+  });
+  await fetch(`${noBase.base}/auth/signup`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: 'nobase@example.com', password: 'StrongPassword123!' }),
+  });
+  const noBaseRes = await fetch(`${noBase.base}/auth/password-reset/request`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'x-forwarded-host': 'evil.attacker.test',
+      'x-forwarded-proto': 'https',
+    },
+    body: JSON.stringify({ email: 'nobase@example.com' }),
+  });
+  assert.equal(noBaseRes.status, 503);
+  assert.equal((await noBaseRes.json()).code, 'BASE_URL_NOT_CONFIGURED');
+  assert.equal(noBase.sent.length, 0);
+
+  // 2. With BASE_URL set and slow SMTP (250ms), spoofed X-Forwarded-Host is ignored,
+  //    transporter gets requireTLS + verification timeouts, and known/unknown emails return
+  //    without waiting on SMTP while waitUntil keeps the delivery promise alive for Vercel.
+  const srv = await startServer(t, {
+    enableAuth: true,
+    baseUrl: 'https://dotpost.example.com/',
+    systemSmtp: { user: 'system@dotpost.example.com', pass: 'abcdefghijklmnop' },
+    sendDelayMs: 250,
+  });
+  await fetch(`${srv.base}/auth/signup`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: 'real@example.com', password: 'StrongPassword123!' }),
+  });
+
+  const tKnown0 = performance.now();
+  const resKnown = await fetch(`${srv.base}/auth/password-reset/request`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'x-forwarded-host': 'evil.attacker.test',
+      'x-forwarded-proto': 'http',
+    },
+    body: JSON.stringify({ email: 'real@example.com' }),
+  });
+  const knownMs = performance.now() - tKnown0;
+  assert.equal(resKnown.status, 200);
+
+  const tUnknown0 = performance.now();
+  const resUnknown = await fetch(`${srv.base}/auth/password-reset/request`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'x-forwarded-host': 'evil.attacker.test',
+    },
+    body: JSON.stringify({ email: 'missing@example.com' }),
+  });
+  const unknownMs = performance.now() - tUnknown0;
+  assert.equal(resUnknown.status, 200);
+
+  // Neither known nor unknown waited for the 250ms SMTP call
+  assert.ok(knownMs < 180, `known email waited on SMTP (${knownMs.toFixed(1)}ms)`);
+  assert.ok(unknownMs < 180, `unknown email took too long (${unknownMs.toFixed(1)}ms)`);
+  assert.ok(srv.pendingBackground.length >= 2, 'waitUntil should be called for background reset work');
+
+  // After awaiting waitUntil tasks (as Vercel does), the reset email is delivered with canonical BASE_URL
+  await srv.flushBackground();
+  assert.equal(srv.sent.length, 1);
+  assert.equal(srv.sent[0].to, 'real@example.com');
+  assert.match(srv.sent[0].text, /https:\/\/dotpost\.example\.com\/login\?reset_token=/);
+  assert.match(srv.sent[0].html, /https:\/\/dotpost\.example\.com\/login\?reset_token=/);
+  assert.ok(!srv.sent[0].text.includes('evil.attacker.test'));
+  assert.ok(!srv.sent[0].html.includes('evil.attacker.test'));
+
+  // Transporter uses requireTLS and identical timeouts to /auth/verify-email/send
+  assert.equal(srv.transportConfigs.length, 1);
+  assert.equal(srv.transportConfigs[0].requireTLS, true);
+  assert.equal(srv.transportConfigs[0].connectionTimeout, 10_000);
+  assert.equal(srv.transportConfigs[0].greetingTimeout, 10_000);
+  assert.equal(srv.transportConfigs[0].socketTimeout, 15_000);
 });

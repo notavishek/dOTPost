@@ -5,6 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import nodemailer from 'nodemailer';
+import { waitUntil as vercelWaitUntil } from '@vercel/functions';
 import {
   APP_NAME_RE,
   DEFAULT_CUSTOM_HTML,
@@ -320,6 +321,7 @@ export function createApp({
   deliverabilityLimit = DEFAULT_DELIVERABILITY_LIMIT,
   lockout = DEFAULT_LOCKOUT,
   createTransport = nodemailer.createTransport,
+  waitUntil = vercelWaitUntil,
   resolveTxt,
   trustProxy = 1,
 } = {}) {
@@ -399,6 +401,18 @@ export function createApp({
   const githubClientSecret = String(oauth?.githubClientSecret || '').trim();
   const googleOAuthEnabled = Boolean(enableAuth && googleClientId && googleClientSecret);
   const githubOAuthEnabled = Boolean(enableAuth && githubClientId && githubClientSecret);
+
+  let configuredBaseUrl = '';
+  if (typeof baseUrl === 'string' && baseUrl.trim()) {
+    try {
+      const parsed = new URL(baseUrl.trim());
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        configuredBaseUrl = `${parsed.origin}${parsed.pathname.replace(/\/+$/, '')}`;
+      }
+    } catch {
+      configuredBaseUrl = '';
+    }
+  }
 
   const turnstileSiteKey = String(turnstile?.siteKey || '').trim();
   const turnstileSecretKey = String(turnstile?.secretKey || '').trim();
@@ -1213,6 +1227,12 @@ export function createApp({
         code: 'SYSTEM_SMTP_NOT_CONFIGURED',
       });
     }
+    if (!configuredBaseUrl) {
+      return res.status(503).json({
+        error: 'Password reset is unavailable because BASE_URL is not configured.',
+        code: 'BASE_URL_NOT_CONFIGURED',
+      });
+    }
 
     const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
     if (!email || email.length > 254 || !EMAIL_RE.test(email)) {
@@ -1228,53 +1248,69 @@ export function createApp({
       });
     }
 
-    const user = await store.getUserByEmail(email);
-    if (user && user.status !== 'suspended') {
-      const rawToken = crypto.randomBytes(32).toString('base64url');
-      const tokenHash = sha256Hex(rawToken);
-      const createdAt = now();
-      await store.createPasswordResetToken({
-        id: crypto.randomUUID(),
-        userId: user.id,
-        tokenHash,
-        expiresAt: createdAt + PASSWORD_RESET_TTL_MS,
-        createdAt,
-      });
-
-      const resetUrl = `${resolveBaseUrl(req)}/login?reset_token=${encodeURIComponent(rawToken)}`;
-      const transporter = createTransport({
-        host: 'smtp.gmail.com',
-        port: 587,
-        secure: false,
-        family: 4,
-        auth: { user: smtpUser, pass: smtpPass },
-      });
+    // Run account lookup, token creation, and SMTP delivery in a waitUntil background task so
+    // known and unknown emails return identically without waiting on SMTP, while Vercel keeps
+    // the serverless function alive until delivery completes.
+    const auditReq = { ip: req.ip || null };
+    const deliveryTask = (async () => {
       try {
-        await transporter.sendMail({
-          from: { name: 'dOTPost', address: smtpUser },
-          to: user.email,
-          subject: 'Reset your dOTPost password',
-          text: [
-            'We received a request to reset your dOTPost password.',
-            '',
-            `Open this single-use link within 30 minutes: ${resetUrl}`,
-            '',
-            'If you did not request a password reset, you can safely ignore this email.',
-          ].join('\n'),
-          html:
-            `<div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:520px;margin:0 auto;padding:24px;color:#0f172a;">` +
-            `<h2 style="margin:0 0 12px;font-size:20px;">Reset your dOTPost password</h2>` +
-            `<p style="margin:0 0 16px;line-height:1.5;color:#334155;">We received a request to reset your password. This single-use link expires in 30 minutes.</p>` +
-            `<p style="margin:0 0 18px;"><a href="${resetUrl}" style="display:inline-block;padding:10px 16px;background:#0f172a;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:600;">Reset password</a></p>` +
-            `<p style="margin:0;font-size:13px;color:#64748b;">If you did not request this, you can safely ignore this email.</p>` +
-            `</div>`,
+        const user = await store.getUserByEmail(email);
+        if (!user || user.status === 'suspended') return;
+
+        const rawToken = crypto.randomBytes(32).toString('base64url');
+        const tokenHash = sha256Hex(rawToken);
+        const createdAt = now();
+        await store.createPasswordResetToken({
+          id: crypto.randomUUID(),
+          userId: user.id,
+          tokenHash,
+          expiresAt: createdAt + PASSWORD_RESET_TTL_MS,
+          createdAt,
         });
-        await writeAudit(req, 'auth.password_reset_requested', user.id, { email: user.email });
+
+        const resetUrl = `${configuredBaseUrl}/login?reset_token=${encodeURIComponent(rawToken)}`;
+        const transporter = createTransport({
+          host: 'smtp.gmail.com',
+          port: 587,
+          secure: false,
+          requireTLS: true,
+          family: 4,
+          connectionTimeout: 10_000,
+          greetingTimeout: 10_000,
+          socketTimeout: 15_000,
+          auth: { user: smtpUser, pass: smtpPass },
+        });
+        try {
+          await transporter.sendMail({
+            from: { name: 'dOTPost', address: smtpUser },
+            to: user.email,
+            subject: 'Reset your dOTPost password',
+            text: [
+              'We received a request to reset your dOTPost password.',
+              '',
+              `Open this single-use link within 30 minutes: ${resetUrl}`,
+              '',
+              'If you did not request a password reset, you can safely ignore this email.',
+            ].join('\n'),
+            html:
+              `<div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:520px;margin:0 auto;padding:24px;color:#0f172a;">` +
+              `<h2 style="margin:0 0 12px;font-size:20px;">Reset your dOTPost password</h2>` +
+              `<p style="margin:0 0 16px;line-height:1.5;color:#334155;">We received a request to reset your password. This single-use link expires in 30 minutes.</p>` +
+              `<p style="margin:0 0 18px;"><a href="${resetUrl}" style="display:inline-block;padding:10px 16px;background:#0f172a;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:600;">Reset password</a></p>` +
+              `<p style="margin:0;font-size:13px;color:#64748b;">If you did not request this, you can safely ignore this email.</p>` +
+              `</div>`,
+          });
+          await writeAudit(auditReq, 'auth.password_reset_requested', user.id, { email: user.email });
+        } finally {
+          transporter.close?.();
+        }
       } catch (err) {
-        console.error(`Failed to send password reset email: ${err.message}`);
-      } finally {
-        transporter.close?.();
+        console.error(`Failed to process password reset email: ${err.message}`);
       }
+    })();
+
+    if (typeof waitUntil === 'function') {
+      waitUntil(deliveryTask);
     }
 
     return res.json({ ok: true, message: PASSWORD_RESET_REQUEST_MSG });
