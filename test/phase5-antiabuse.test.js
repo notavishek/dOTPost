@@ -124,22 +124,19 @@ test('2A: requireVerifiedAccount blocks keys, senders, and sends until email is 
   }
 
   // Verify account email via OTP
-  assert.equal(
-    (
-      await fetch(`${base}/auth/verify-email/send`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json', cookie },
-        body: '{}',
-      })
-    ).status,
-    200,
-  );
+  const verifySend = await fetch(`${base}/auth/verify-email/send`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', cookie },
+    body: '{}',
+  });
+  assert.equal(verifySend.status, 200);
+  const { challenge_id: verifyChallengeId } = await verifySend.json();
   assert.equal(
     (
       await fetch(`${base}/auth/verify-email/confirm`, {
         method: 'POST',
         headers: { 'content-type': 'application/json', cookie },
-        body: JSON.stringify({ code: lastCode() }),
+        body: JSON.stringify({ code: lastCode(), challenge_id: verifyChallengeId }),
       })
     ).status,
     200,

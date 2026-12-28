@@ -139,8 +139,8 @@ Session cookies are set with `HttpOnly; SameSite=Strict; Path=/` (plus `Secure` 
 | `POST /auth/refresh` | `{}` | Rotates one-time refresh token. Replay of an already-used token revokes all user sessions. |
 | `POST /auth/logout` | `{}` | Revokes current session and clears cookies. |
 | `GET /auth/me` | — | Returns current authenticated user profile (`401` if unauthenticated). |
-| `POST /auth/verify-email/send` | `{}` | Sends a 6-digit verification code to the signed-in user via `SYSTEM_SMTP_*`. |
-| `POST /auth/verify-email/confirm` | `{ "code", "challenge_id" }` | Marks account `email_verified = true`. |
+| `POST /auth/verify-email/send` | `{}` | Sends a 6-digit verification code to the signed-in user via `SYSTEM_SMTP_*` and returns `{ success, message, challenge_id }`. |
+| `POST /auth/verify-email/confirm` | `{ "code", "challenge_id" }` | Atomically verifies the challenge (max 5 attempts, 5-minute TTL) and marks `email_verified = true`. Returns one generic `400 { "verified": false, "error": "Invalid or expired OTP" }` for wrong, missing, or expired codes. |
 | `POST /auth/password-reset/request` | `{ "email" }` | Sends a single-use, 30-minute password reset link strictly via `SYSTEM_SMTP_*` (`503` if unconfigured). Rate-limited by IP and email; returns identical `200` response whether or not the account exists. |
 | `POST /auth/password-reset/confirm` | `{ "token", "password" }` | Consumes the hashed single-use reset token, updates the password, and immediately revokes all refresh sessions, access tokens (`token_version`), and API keys. |
 | `GET /auth/google` & `/auth/google/callback` | — | Google OAuth 2.0 PKCE (`S256`) sign-in / sign-up flow. |

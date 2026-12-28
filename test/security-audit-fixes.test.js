@@ -443,16 +443,17 @@ test('OAuth sign-in keeps an account whose email was already verified', async (t
   });
   const cookie = extractCookies(reg);
 
-  await fetch(`${base}/auth/verify-email/send`, {
+  const verifySend = await fetch(`${base}/auth/verify-email/send`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', cookie },
     body: '{}',
   });
+  const { challenge_id: verifyChallengeId } = await verifySend.json();
   const code = sent.at(-1).text.match(/\b\d{6}\b/)[0];
   await fetch(`${base}/auth/verify-email/confirm`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', cookie },
-    body: JSON.stringify({ code }),
+    body: JSON.stringify({ code, challenge_id: verifyChallengeId }),
   });
 
   const startRes = await fetch(`${base}/auth/google`, { redirect: 'manual' });

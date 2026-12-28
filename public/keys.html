@@ -59,6 +59,23 @@
 
       <!-- Authenticated Senders & Keys Workspace -->
       <div id="keysShell" hidden>
+        <section class="card" id="verifyEmailCard" hidden aria-live="polite">
+          <div class="dash-header">
+            <div>
+              <h2>Verify your account email</h2>
+              <p class="muted small">Verify <strong id="verifyAccountEmail"></strong> before creating API keys or saving senders in production.</p>
+            </div>
+            <div class="actions">
+              <button type="button" class="primary small-btn" id="sendAccountVerifyBtn">Send verification code</button>
+            </div>
+          </div>
+          <form id="confirmAccountVerifyForm" class="inline-form" hidden>
+            <input id="accountVerifyCode" type="text" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required placeholder="6-digit code" autocomplete="one-time-code" class="mono-input" aria-label="Account verification code" />
+            <button type="submit" class="primary small-btn" id="confirmAccountVerifyBtn">Verify email</button>
+          </form>
+          <p id="accountVerifyMsg" class="small muted" role="status"></p>
+        </section>
+
         <div class="dash-header">
           <div>
             <h1>Senders &amp; API keys</h1>

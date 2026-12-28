@@ -454,3 +454,112 @@ test('password reset token is single-use, expires, and revokes sessions, access 
     200,
   );
 });
+
+test('/auth/verify-email/* uses challenge_id with attempt limit and returns one identical generic error for wrong, missing, and expired codes', async (t) => {
+  const { base, sent, advance } = await startServer(t, {
+    enableAuth: true,
+    authLimit: { windowMs: 60_000, limit: 100 },
+    systemSmtp: { user: 'system@dotpost.example.com', pass: 'abcdefghijklmnop' },
+  });
+
+  const signupRes = await fetch(`${base}/auth/signup`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: 'verify-me@example.com', password: 'StrongPassword123!' }),
+  });
+  assert.equal(signupRes.status, 201);
+  const { accessToken } = await signupRes.json();
+  const headers = { 'content-type': 'application/json', authorization: `Bearer ${accessToken}` };
+
+  // 1. Missing / unknown challenge returns generic error
+  const missingRes = await fetch(`${base}/auth/verify-email/confirm`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ code: '123456', challenge_id: '0123456789abcdef0123456789abcdef' }),
+  });
+  const missingBody = await missingRes.json();
+  assert.equal(missingRes.status, 400);
+  assert.deepEqual(missingBody, { verified: false, error: 'Invalid or expired OTP' });
+
+  // 2. Send verification code -> must return challenge_id
+  const send1 = await fetch(`${base}/auth/verify-email/send`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({}),
+  });
+  assert.equal(send1.status, 200);
+  const send1Body = await send1.json();
+  assert.match(send1Body.challenge_id || '', /^[A-Za-z0-9_-]{16,64}$/);
+  const code1 = sent.at(-1).text.match(/\b\d{6}\b/)[0];
+
+  // Missing challenge_id on confirm is rejected with the exact same generic error
+  const noIdRes = await fetch(`${base}/auth/verify-email/confirm`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ code: code1 }),
+  });
+  assert.equal(noIdRes.status, 400);
+  assert.deepEqual(await noIdRes.json(), missingBody);
+
+  // 3. Wrong code returns the exact same generic error and 5 wrong guesses destroy the challenge
+  const wrongCode = code1 === '000000' ? '999999' : '000000';
+  for (let i = 0; i < 5; i++) {
+    const r = await fetch(`${base}/auth/verify-email/confirm`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ code: wrongCode, challenge_id: send1Body.challenge_id }),
+    });
+    assert.equal(r.status, 400);
+    assert.deepEqual(await r.json(), missingBody);
+  }
+  // Even the real code now fails because max attempts (5) were exhausted
+  const afterExhaust = await fetch(`${base}/auth/verify-email/confirm`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ code: code1, challenge_id: send1Body.challenge_id }),
+  });
+  assert.equal(afterExhaust.status, 400);
+  assert.deepEqual(await afterExhaust.json(), missingBody);
+
+  // 4. Expired code returns the EXACT same generic error (never "OTP expired")
+  const send2 = await fetch(`${base}/auth/verify-email/send`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({}),
+  });
+  const send2Body = await send2.json();
+  const code2 = sent.at(-1).text.match(/\b\d{6}\b/)[0];
+  advance(6 * 60 * 1000);
+  const expiredRes = await fetch(`${base}/auth/verify-email/confirm`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ code: code2, challenge_id: send2Body.challenge_id }),
+  });
+  assert.equal(expiredRes.status, 400);
+  assert.deepEqual(await expiredRes.json(), missingBody);
+
+  // 5. Fresh valid challenge succeeds once and cannot be replayed
+  const send3 = await fetch(`${base}/auth/verify-email/send`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({}),
+  });
+  const send3Body = await send3.json();
+  const code3 = sent.at(-1).text.match(/\b\d{6}\b/)[0];
+
+  const okRes = await fetch(`${base}/auth/verify-email/confirm`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ code: code3, challenge_id: send3Body.challenge_id }),
+  });
+  assert.equal(okRes.status, 200);
+  assert.deepEqual(await okRes.json(), { verified: true });
+
+  const replayRes = await fetch(`${base}/auth/verify-email/confirm`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ code: code3, challenge_id: send3Body.challenge_id }),
+  });
+  assert.equal(replayRes.status, 400);
+  assert.deepEqual(await replayRes.json(), missingBody);
+});

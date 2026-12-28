@@ -7,6 +7,7 @@ const state = {
   user: null,
   policy: { requireBusinessGmail: false, personalGmailDailyLimit: 25 },
   pendingTestChallenge: null,
+  accountVerifyChallengeId: null,
 };
 
 async function fetchJson(url, body, method) {
@@ -338,6 +339,56 @@ $('quickVerifyForm')?.addEventListener('submit', async (e) => {
   }
 });
 
+$('sendAccountVerifyBtn')?.addEventListener('click', async () => {
+  const btn = $('sendAccountVerifyBtn');
+  const msg = $('accountVerifyMsg');
+  btn.disabled = true;
+  msg.textContent = 'Sending verification code…';
+  try {
+    const res = await fetchJson('/auth/verify-email/send', {});
+    if (!res.ok || !res.data?.challenge_id) {
+      msg.textContent = res.data?.error || 'Could not send verification code.';
+      return;
+    }
+    state.accountVerifyChallengeId = res.data.challenge_id;
+    $('confirmAccountVerifyForm').hidden = false;
+    $('accountVerifyCode').value = '';
+    $('accountVerifyCode').focus();
+    msg.textContent = 'Verification code sent. Enter the 6-digit code from your inbox.';
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$('confirmAccountVerifyForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const code = ($('accountVerifyCode')?.value || '').replace(/\D/g, '').trim();
+  const msg = $('accountVerifyMsg');
+  if (code.length !== 6 || !state.accountVerifyChallengeId) {
+    msg.textContent = 'Request a verification code and enter all 6 digits.';
+    return;
+  }
+  const btn = $('confirmAccountVerifyBtn');
+  btn.disabled = true;
+  msg.textContent = 'Verifying…';
+  try {
+    const res = await fetchJson('/auth/verify-email/confirm', {
+      code,
+      challenge_id: state.accountVerifyChallengeId,
+    });
+    if (!res.ok || !res.data?.verified) {
+      msg.textContent = res.data?.error || 'Invalid or expired OTP';
+      return;
+    }
+    state.accountVerifyChallengeId = null;
+    if (state.user) state.user.email_verified = true;
+    $('verifyEmailCard').hidden = true;
+    await loadResources();
+  } finally {
+    btn.disabled = false;
+  }
+});
+
 // ---------- Init ----------
 (async () => {
   const res = await fetchJson('/api/dashboard/status');
@@ -371,6 +422,10 @@ $('quickVerifyForm')?.addEventListener('submit', async (e) => {
   $('navModePill').textContent = state.user.email;
   $('logoutBtn').hidden = false;
   $('keysShell').hidden = false;
+  if ($('verifyEmailCard')) {
+    $('verifyEmailCard').hidden = Boolean(state.user.email_verified);
+    if ($('verifyAccountEmail')) $('verifyAccountEmail').textContent = state.user.email;
+  }
   updatePersonalGmailConsentUI();
   await loadResources();
 })();

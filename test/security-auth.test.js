@@ -569,12 +569,13 @@ test('SaaS dogfood email verification via OTP marks account email_verified', asy
     body: '{}',
   });
   assert.equal(sendRes.status, 200);
+  const { challenge_id: verifyChallengeId } = await sendRes.json();
   const code = lastCode();
 
   const confirm = await fetch(`${base}/auth/verify-email/confirm`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', cookie },
-    body: JSON.stringify({ code }),
+    body: JSON.stringify({ code, challenge_id: verifyChallengeId }),
   });
   assert.equal(confirm.status, 200);
   const me = await (await fetch(`${base}/auth/me`, { headers: { cookie } })).json();
@@ -728,15 +729,16 @@ test('requireEmailVerificationForSenders blocks saving senders until verified', 
   });
   assert.equal(blocked.status, 403);
 
-  await fetch(`${base}/auth/verify-email/send`, {
+  const vSend = await fetch(`${base}/auth/verify-email/send`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', cookie },
     body: '{}',
   });
+  const { challenge_id: vChallengeId } = await vSend.json();
   await fetch(`${base}/auth/verify-email/confirm`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', cookie },
-    body: JSON.stringify({ code: lastCode() }),
+    body: JSON.stringify({ code: lastCode(), challenge_id: vChallengeId }),
   });
 
   const allowed = await fetch(`${base}/api/senders`, {

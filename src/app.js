@@ -1335,13 +1335,14 @@ export function createApp({
       });
     }
     if (!(await checkEmailAuthLimit(req, res, `verify:${req.user.email}`))) return;
-    const key = `verify-account:${req.user.email.toLowerCase()}`;
+    const challengeId = crypto.randomBytes(16).toString('hex');
+    const targetKey = `verify-account:${req.user.id}`;
     const otp = crypto.randomInt(100000, 1000000).toString();
     const content = renderEmail(
       {
         ...DEFAULT_TEMPLATE,
-        appName: 'Free OTP Service',
-        subject: 'Verify your Free OTP Service account',
+        appName: 'dOTPost',
+        subject: 'Verify your dOTPost account',
         message: 'Enter this 6-digit code to verify your account email:',
       },
       { code: otp },
@@ -1359,16 +1360,31 @@ export function createApp({
     });
     try {
       await transporter.sendMail({
-        from: { name: 'Free OTP Service', address: smtpUser },
+        from: { name: 'dOTPost', address: smtpUser },
         to: req.user.email,
         ...content,
       });
-      await store.setOtp(
-        key,
-        { hashHex: hashOtp(key, otp).toString('hex'), expiresAt: now() + OTP_TTL_MS, attempts: 0 },
+      const hashHex = hashChallengeOtp({
+        challengeId,
+        smtpUser: 'system',
+        email: req.user.email,
+        purpose: 'verify-email',
+        tenantId: req.user.id,
+        code: otp,
+      });
+      await store.createChallenge(
+        challengeId,
+        {
+          hashHex,
+          expiresAt: now() + OTP_TTL_MS,
+          attempts: 0,
+          purpose: 'verify-email',
+          targetKey,
+        },
         OTP_TTL_MS,
+        { replaceKey: targetKey },
       );
-      return res.json({ success: true, message: 'Verification code sent' });
+      return res.json({ success: true, message: 'Verification code sent', challenge_id: challengeId });
     } catch {
       return res.status(500).json({ error: 'Failed to send verification email' });
     } finally {
@@ -1380,17 +1396,25 @@ export function createApp({
     const code = typeof req.body?.code === 'string' || typeof req.body?.code === 'number'
       ? String(req.body.code).trim()
       : '';
-    if (!CODE_RE.test(code)) {
-      return res.status(400).json({ error: 'code must be a 6-digit number' });
+    const challengeId = typeof req.body?.challenge_id === 'string' ? req.body.challenge_id.trim() : '';
+    if (!CODE_RE.test(code) || !CHALLENGE_ID_RE.test(challengeId)) {
+      return res.status(400).json({ verified: false, error: GENERIC_VERIFY_ERROR });
     }
-    const key = `verify-account:${req.user.email.toLowerCase()}`;
-    const record = await store.takeOtp(key);
-    if (!record) return res.status(400).json({ error: GENERIC_VERIFY_ERROR });
-    if (now() > record.expiresAt) return res.status(400).json({ error: 'OTP expired' });
-    const expected = Buffer.from(record.hashHex, 'hex');
-    const actual = hashOtp(key, code);
-    if (expected.length !== actual.length || !crypto.timingSafeEqual(actual, expected)) {
-      return res.status(400).json({ error: GENERIC_VERIFY_ERROR });
+    const candidateHashHex = hashChallengeOtp({
+      challengeId,
+      smtpUser: 'system',
+      email: req.user.email,
+      purpose: 'verify-email',
+      tenantId: req.user.id,
+      code,
+    });
+    const attempt = await store.attemptChallenge(challengeId, {
+      candidateHashHex,
+      maxAttempts: MAX_ATTEMPTS,
+      now: now(),
+    });
+    if (attempt.status !== 'ok') {
+      return res.status(400).json({ verified: false, error: GENERIC_VERIFY_ERROR });
     }
     await store.markUserEmailVerified(req.user.id, now());
     await writeAudit(req, 'auth.email_verified', req.user.id);
