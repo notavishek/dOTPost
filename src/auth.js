@@ -310,12 +310,41 @@ export function createAuthService({ store, jwtSecret, encryptionKey, now = Date.
     }
   };
 
+  // Account-management routes (senders, API keys, profile, email verification) require
+  // an interactive user session (cookie or JWT), never a scoped X-API-Key.
+  const requireSessionUser = async (req, res, next) => {
+    try {
+      const result = await resolveRequestAuth(req);
+      if (result.suspended) {
+        return res.status(403).json({
+          error: 'Account is suspended.',
+          code: 'ACCOUNT_SUSPENDED',
+        });
+      }
+      if (!result.user) {
+        return res.status(401).json({ error: 'Authentication required' });
+      }
+      if (result.via === 'api_key') {
+        return res.status(403).json({
+          error: 'API keys cannot manage account settings, senders, or API keys. Sign in with a user session.',
+          code: 'SESSION_AUTH_REQUIRED',
+        });
+      }
+      req.user = result.user;
+      req.authVia = result.via;
+      next();
+    } catch (err) {
+      next(err);
+    }
+  };
+
   return {
     createSession,
     rotateRefreshToken,
     revokeRefreshToken,
     optionalAuth,
     requireUser,
+    requireSessionUser,
     encryptAppPassword: (plain) => encryptSecret(plain, encKeyBuf),
     decryptAppPassword: (enc) => decryptSecret(enc, encKeyBuf),
     signAccessToken: (user) => signAccessToken(user, secretBuf, now),

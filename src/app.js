@@ -350,14 +350,23 @@ export function createApp({
     return crypto.timingSafeEqual(sha256Buf(candidate), staticApiKeyDigest);
   };
 
-  const requireAdminAuth = (req, res, next) => {
+  const requireAdminAuth = async (req, res, next) => {
     if (!dashboardPassDigest) {
       return res.status(503).json({ error: 'Admin password is not configured.' });
+    }
+    if (isAdminDashboardAuthed(req)) {
+      return next();
+    }
+    const ip = String(req.ip || req.socket?.remoteAddress || 'unknown');
+    const rl = await store.checkRateLimit(`rl:admin:ip:${ip}`, dashboardLoginLimit);
+    if (!rl.allowed) {
+      if (rl.retryAfterSec) res.set('Retry-After', String(rl.retryAfterSec));
+      return res.status(429).json({ error: 'Too many admin authentication attempts. Try again later.' });
     }
     const headerPass = (req.get('x-admin-password') || '').trim();
     const headerOk =
       Boolean(headerPass) && crypto.timingSafeEqual(sha256Buf(headerPass), dashboardPassDigest);
-    if (!headerOk && !isAdminDashboardAuthed(req)) {
+    if (!headerOk) {
       return res.status(401).json({ error: 'Admin authentication required' });
     }
     next();
@@ -421,10 +430,20 @@ export function createApp({
         return res.redirect('/login?error=account_suspended');
       }
       if (!user.emailVerified) {
-        await store.markUserEmailVerified(user.id, now());
-        user = { ...user, emailVerified: true };
+        // Pre-registration takeover protection: completely wipe the unverified account
+        // (password, sessions, pre-issued access JWTs via new user ID, API keys, and senders)
+        // before creating a clean verified OAuth account.
+        const replacedUserId = user.id;
+        await store.deleteUser(replacedUserId);
+        await writeAudit(req, 'auth.oauth_replaced_unverified', null, {
+          email: normalized,
+          provider,
+          replacedUserId,
+        });
+        user = null;
       }
-    } else {
+    }
+    if (!user) {
       const createdAt = now();
       // Unusable random secret so password login cannot be guessed for OAuth-created users.
       const randomSecret = crypto.randomBytes(48).toString('base64url');
@@ -441,6 +460,8 @@ export function createApp({
       } catch (err) {
         if (err.code === 'DUPLICATE_EMAIL') {
           user = await store.getUserByEmail(normalized);
+          // Registered again in the meantime: never sign in to an unverified account.
+          if (!user?.emailVerified) return res.redirect('/login?error=oauth_exchange_failed');
         } else {
           throw err;
         }
@@ -614,11 +635,26 @@ export function createApp({
     next();
   };
 
+  // Limits shared between accounts must only count mail that was actually sent. Otherwise
+  // requests with a wrong password or rejected policy use up another account's allowance.
+  // Releases are awaited before responding so serverless hosts cannot freeze the function first.
+  const holdLimit = (req, bucketKey) => (req.heldLimits ??= []).push(bucketKey);
+  const releaseHeldLimits = async (req) => {
+    for (const bucketKey of req.heldLimits?.splice(0) ?? []) {
+      if (typeof store.releaseRateLimit === 'function') {
+        await store.releaseRateLimit(bucketKey).catch((err) => {
+          console.error(`Rate limit release failed: ${err.message}`);
+        });
+      }
+    }
+  };
+
   const enforceGmailPolicy = async (req, res, next) => {
     const { smtpUser } = req.target;
     if (!isPersonalGmail(smtpUser)) return next();
 
     if (requireBusinessGmail) {
+      await releaseHeldLimits(req);
       return res.status(400).json({
         error:
           'Personal @gmail.com addresses are disabled on this server. Use a Google Workspace (business domain) Gmail account.',
@@ -627,17 +663,20 @@ export function createApp({
     }
 
     if (personalGmailDailyLimit > 0) {
-      const daily = await store.checkPersonalDailyLimit(req.target.normSender, {
+      const gmailKey = req.user?.id ? `${req.user.id}:${req.target.normSender}` : req.target.normSender;
+      const daily = await store.checkPersonalDailyLimit(gmailKey, {
         windowMs: 24 * 60 * 60 * 1000,
         limit: personalGmailDailyLimit,
       });
       if (!daily.allowed) {
         if (daily.retryAfterSec) res.set('Retry-After', String(daily.retryAfterSec));
+        await releaseHeldLimits(req);
         return res.status(429).json({
           error: `Personal @gmail.com daily safety limit reached (${personalGmailDailyLimit}/24h). Google can still throttle, lock (550 5.4.5), or flag consumer Gmail accounts below this cap due to burst speed, cloud IPs, or bounces. Use Google Workspace for production.`,
           code: 'PERSONAL_GMAIL_LIMIT',
         });
       }
+      holdLimit(req, `rl:gmail:${gmailKey.toLowerCase()}`);
     }
 
     res.set('X-OTP-Sender-Advisory', 'personal-gmail-use-google-workspace-for-production');
@@ -655,6 +694,7 @@ export function createApp({
       minSamples: senderFailMinSamples,
     });
     if (health.paused) {
+      await releaseHeldLimits(req);
       return res.status(429).json({
         error: `Sender ${req.target.smtpUser} is temporarily paused due to high delivery failure rate (${Math.round(health.failRate * 100)}%). Verify SMTP credentials and domain DNS (SPF/DKIM/DMARC).`,
         code: 'SENDER_PAUSED',
@@ -663,8 +703,10 @@ export function createApp({
     next();
   };
 
+  const scopedTargetKey = (req, baseKey) => (req.user?.id ? `${req.user.id}:${baseKey}` : baseKey);
+
   const sendLimiter = async (req, res, next) => {
-    const result = await store.checkSendLimit(req.target.key, sendLimit);
+    const result = await store.checkSendLimit(scopedTargetKey(req, req.target.key), sendLimit);
     if (!result.allowed) {
       if (result.retryAfterSec) res.set('Retry-After', String(result.retryAfterSec));
       return res.status(429).json({
@@ -675,31 +717,34 @@ export function createApp({
   };
 
   // Cross-sender per-recipient send limit (blocks mail bombing across multiple sender accounts).
+  // Held atomically before SMTP and released if rejected or SMTP fails so bad requests cannot DoS another user.
   const recipientSendLimiter = async (req, res, next) => {
     if (!recipientSendLimit || !(recipientSendLimit.limit > 0)) return next();
-    const result = await store.checkRateLimit(
-      `rl:rcpt:${req.target.normRecipient}`,
-      recipientSendLimit,
-    );
+    const bucket = `rl:rcpt:${req.target.normRecipient}`;
+    const result = await store.checkRateLimit(bucket, recipientSendLimit);
     if (!result.allowed) {
       if (result.retryAfterSec) res.set('Retry-After', String(result.retryAfterSec));
       return res.status(429).json({
         error: 'Too many OTP requests for this email. Try again later.',
       });
     }
+    holdLimit(req, bucket);
     next();
   };
 
   // Global daily send cap across all senders and recipients.
+  // Held atomically before SMTP and released on failure/rejection so wrong-password probes cannot exhaust it.
   const globalDailyLimiter = async (req, res, next) => {
     if (!globalDailyLimit || !(globalDailyLimit.limit > 0)) return next();
     const result = await store.checkRateLimit('rl:global:daily', globalDailyLimit);
     if (!result.allowed) {
       if (result.retryAfterSec) res.set('Retry-After', String(result.retryAfterSec));
+      await releaseHeldLimits(req);
       return res.status(429).json({
         error: 'Daily OTP send limit reached. Try again later.',
       });
     }
+    holdLimit(req, 'rl:global:daily');
     next();
   };
 
@@ -1028,7 +1073,7 @@ export function createApp({
     return res.json({ ok: true });
   });
 
-  app.get('/auth/me', requireAuthEnabled, authService.requireUser, async (req, res) => {
+  app.get('/auth/me', requireAuthEnabled, authService.requireSessionUser, async (req, res) => {
     const user = await store.getUserById(req.user.id);
     if (!user) return res.status(401).json({ error: 'Authentication required' });
     return res.json({
@@ -1041,15 +1086,17 @@ export function createApp({
     });
   });
 
-  // Dogfood OTP email verification for SaaS accounts
-  app.post('/auth/verify-email/send', requireAuthEnabled, authService.requireUser, async (req, res) => {
-    const smtpUser = systemSmtp?.user || (typeof req.body?.smtp_user === 'string' ? req.body.smtp_user.trim() : '');
-    const smtpPass = systemSmtp?.pass || (typeof req.body?.smtp_pass === 'string' ? req.body.smtp_pass.replace(/\s+/g, '') : '');
+  // Dogfood OTP email verification for SaaS accounts (strictly server SYSTEM_SMTP_* only — never caller SMTP)
+  app.post('/auth/verify-email/send', requireAuthEnabled, authIpLimiter, authService.requireSessionUser, async (req, res) => {
+    const smtpUser = systemSmtp?.user || '';
+    const smtpPass = systemSmtp?.pass || '';
     if (!smtpUser || !smtpPass) {
       return res.status(503).json({
-        error: 'System verification SMTP is not configured. Provide smtp_user and smtp_pass or configure SYSTEM_SMTP_USER/SYSTEM_SMTP_PASS.',
+        error: 'Email verification is unavailable because SYSTEM_SMTP_USER and SYSTEM_SMTP_PASS are not configured on this server.',
+        code: 'SYSTEM_SMTP_NOT_CONFIGURED',
       });
     }
+    if (!(await checkEmailAuthLimit(req, res, `verify:${req.user.email}`))) return;
     const key = `verify-account:${req.user.email.toLowerCase()}`;
     const otp = crypto.randomInt(100000, 1000000).toString();
     const content = renderEmail(
@@ -1091,7 +1138,7 @@ export function createApp({
     }
   });
 
-  app.post('/auth/verify-email/confirm', requireAuthEnabled, authService.requireUser, async (req, res) => {
+  app.post('/auth/verify-email/confirm', requireAuthEnabled, authIpLimiter, authService.requireSessionUser, async (req, res) => {
     const code = typeof req.body?.code === 'string' || typeof req.body?.code === 'number'
       ? String(req.body.code).trim()
       : '';
@@ -1113,9 +1160,9 @@ export function createApp({
   });
 
   // =========================================================================
-  // SaaS Per-User Sender Configs & API Keys
+  // SaaS Per-User Sender Configs & API Keys (session auth only — never X-API-Key)
   // =========================================================================
-  app.get('/api/senders', requireAuthEnabled, authService.requireUser, async (req, res) => {
+  app.get('/api/senders', requireAuthEnabled, authService.requireSessionUser, async (req, res) => {
     const rows = await store.listSenderConfigs(req.user.id);
     res.json({
       senders: rows.map((s) => ({
@@ -1129,7 +1176,7 @@ export function createApp({
     });
   });
 
-  app.post('/api/senders', requireAuthEnabled, authService.requireUser, async (req, res) => {
+  app.post('/api/senders', requireAuthEnabled, authService.requireSessionUser, async (req, res) => {
     if ((requireVerifiedAccount || requireEmailVerificationForSenders) && !req.user.emailVerified) {
       return res.status(403).json({
         error: 'Verify your account email before adding sender configs.',
@@ -1196,7 +1243,7 @@ export function createApp({
     });
   });
 
-  app.post('/api/senders/:id/verify-domain', requireAuthEnabled, authService.requireUser, async (req, res) => {
+  app.post('/api/senders/:id/verify-domain', requireAuthEnabled, authService.requireSessionUser, async (req, res) => {
     const sender = await store.getSenderConfigById(req.user.id, req.params.id);
     if (!sender) return res.status(404).json({ error: 'Sender config not found' });
     if (!sender.domain) return res.status(400).json({ error: 'Sender has no valid domain' });
@@ -1229,14 +1276,14 @@ export function createApp({
     });
   });
 
-  app.delete('/api/senders/:id', requireAuthEnabled, authService.requireUser, async (req, res) => {
+  app.delete('/api/senders/:id', requireAuthEnabled, authService.requireSessionUser, async (req, res) => {
     const deleted = await store.deleteSenderConfig(req.user.id, req.params.id);
     if (!deleted) return res.status(404).json({ error: 'Sender config not found' });
     await writeAudit(req, 'sender.delete', req.user.id, { senderId: req.params.id });
     res.json({ ok: true });
   });
 
-  app.get('/api/keys', requireAuthEnabled, authService.requireUser, async (req, res) => {
+  app.get('/api/keys', requireAuthEnabled, authService.requireSessionUser, async (req, res) => {
     const keys = await store.listApiKeys(req.user.id);
     res.json({
       keys: keys.map((k) => ({
@@ -1250,7 +1297,7 @@ export function createApp({
     });
   });
 
-  app.post('/api/keys', requireAuthEnabled, authService.requireUser, async (req, res) => {
+  app.post('/api/keys', requireAuthEnabled, authService.requireSessionUser, async (req, res) => {
     if (requireVerifiedAccount && !req.user.emailVerified) {
       return res.status(403).json({
         error: 'Verify your account email before creating API keys.',
@@ -1300,7 +1347,7 @@ export function createApp({
     });
   });
 
-  app.delete('/api/keys/:id', requireAuthEnabled, authService.requireUser, async (req, res) => {
+  app.delete('/api/keys/:id', requireAuthEnabled, authService.requireSessionUser, async (req, res) => {
     const deleted = await store.deleteApiKey(req.user.id, req.params.id);
     if (!deleted) return res.status(404).json({ error: 'API key not found' });
     await writeAudit(req, 'apikey.revoke', req.user.id, { keyId: req.params.id });
@@ -1633,7 +1680,7 @@ export function createApp({
   };
 
   const rejectIfLocked = async (req, res, next) => {
-    const until = await lockedUntil(req.target.key);
+    const until = await lockedUntil(scopedTargetKey(req, req.target.key));
     if (!until) return next();
     return sendLocked(res, until, { error: LOCKOUT_ERROR });
   };
@@ -1702,12 +1749,14 @@ export function createApp({
       });
 
       const sentAt = now();
+      let delivered = false;
       try {
         await transporter.sendMail({
           from: { name: appName, address: smtpUser },
           to: email,
           ...emailContent,
         });
+        delivered = true;
 
         const hashHex = hashChallengeOtp({
           challengeId,
@@ -1717,6 +1766,7 @@ export function createApp({
           tenantId,
           code: otp,
         });
+        const lockKey = scopedTargetKey(req, key);
         const replaceKey = `${tenantId}:${key}:${purpose}`;
         await store.createChallenge(
           challengeId,
@@ -1725,7 +1775,7 @@ export function createApp({
             expiresAt: sentAt + OTP_TTL_MS,
             attempts: 0,
             logId,
-            lockKey: key,
+            lockKey,
           },
           OTP_TTL_MS,
           { replaceKey },
@@ -1748,6 +1798,7 @@ export function createApp({
 
         res.json({ success: true, message: 'OTP sent', challenge_id: challengeId });
       } catch (err) {
+        if (!delivered) await releaseHeldLimits(req);
         const authErr = isSmtpAuthError(err);
         await store
           .addLog({
@@ -1844,8 +1895,9 @@ export function createApp({
     const purpose = rawPurpose.trim();
     const tenantId = req.user?.id || '';
     const key = `${normalizeEmailForLimit(smtpUser)}:${normalizeEmailForLimit(email)}`;
+    const lockKey = scopedTargetKey(req, key);
 
-    const failure = await store.getFailure(key);
+    const failure = await store.getFailure(lockKey);
     if (failure && failure.count >= lockout.maxFailures) {
       return sendLocked(res, failure.resetAt, { verified: false, error: LOCKOUT_ERROR });
     }
@@ -1881,9 +1933,9 @@ export function createApp({
     }
 
     if (outcome.status === 'wrong' || outcome.status === 'exhausted') {
-      // Only count toward the recipient's lockout if this challenge belongs to this sender:recipient.
-      if (outcome.record?.lockKey === key) {
-        const updatedFailure = await store.recordFailure(key, lockout.windowMs);
+      // Only count toward the recipient's lockout if this challenge belongs to this tenant+sender:recipient.
+      if (outcome.record?.lockKey === lockKey) {
+        const updatedFailure = await store.recordFailure(lockKey, lockout.windowMs);
         if (updatedFailure.count >= lockout.maxFailures) {
           if (outcome.record?.logId) {
             await store
@@ -1900,7 +1952,7 @@ export function createApp({
       return res.status(400).json({ verified: false, error: GENERIC_VERIFY_ERROR });
     }
 
-    if (failure) await store.clearFailure(key);
+    if (failure) await store.clearFailure(lockKey);
     if (outcome.record?.logId) {
       await store
         .appendLogEvent(outcome.record.logId, { type: 'Verified', at: now() }, 'Verified')

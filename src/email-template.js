@@ -282,6 +282,7 @@ const BASE_ALLOWED_TAGS = [
 
 function buildSanitizeOptions({ allowLinks = false, allowedHost = '' } = {}) {
   return {
+    nestingLimit: 20,
     allowedTags: allowLinks ? [...BASE_ALLOWED_TAGS, 'a', 'img'] : BASE_ALLOWED_TAGS,
     nonTextTags: [
       'script', 'style', 'textarea', 'option', 'noscript',

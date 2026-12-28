@@ -10,7 +10,7 @@
 
 # Security Architecture
 
-Security is enforced at every layer of **dOTPost** — from cold-start environment validation to atomic Redis Lua verification and strict HTML sanitization. Every control below is covered by automated regression tests in [`test/`](../test/) (**79 passing tests**).
+Security is enforced at every layer of **dOTPost** — from cold-start environment validation to atomic Redis Lua verification and strict HTML sanitization. Every control below is covered by automated regression tests in [`test/`](../test/) (**89 passing tests**).
 
 ---
 
@@ -47,12 +47,12 @@ All rate limits, quotas, and lockouts run inside the shared store (atomic Redis 
 | Control | Default Limit | Scope |
 | --- | --- | --- |
 | Global OTP IP limit | **100 req / 15 min** | Per client IP on `/otp/*` |
-| Per-sender + recipient send limit | **5 sends / 15 min** | Per `normSender:normRecipient` |
-| Cross-sender per-recipient send limit | **10 sends / 15 min** | Per `normRecipient` across **all** senders (`RECIPIENT_SEND_LIMIT`) |
-| Global daily send cap | **1,000 sends / 24h** | Entire instance (`GLOBAL_DAILY_SEND_LIMIT`) |
-| Brute-force failure lockout | **15 wrong guesses / 24h** | Per `normSender:normRecipient` (resets on valid verify) |
+| Per-sender + recipient send limit | **5 sends / 15 min** | Scoped per `tenantId:normSender:normRecipient` |
+| Cross-sender per-recipient send limit | **10 sends / 15 min** | Shared `normRecipient` cap (held atomically, released on rejected/failed sends) (`RECIPIENT_SEND_LIMIT`) |
+| Global daily send cap | **1,000 sends / 24h** | Held atomically pre-SMTP and released on rejected/failed sends (`GLOBAL_DAILY_SEND_LIMIT`) |
+| Brute-force failure lockout | **15 wrong guesses / 24h** | Scoped per `tenantId:normSender:normRecipient` (resets on valid verify) |
 | Auth endpoint limit | **15 attempts / 15 min** | Per IP **and** per email on `/auth/*` |
-| Dashboard admin login limit | **15 attempts / 15 min** | Per IP on `/api/dashboard/login` |
+| Dashboard & `X-Admin-Password` limit | **15 attempts / 15 min** | Per IP on `/api/dashboard/login` and `/api/admin/*` header auth |
 | Personal `@gmail.com` daily cap | **`0` (blocked) in prod / `25` in dev** | Per normalized personal Gmail sender |
 | SaaS per-account tiered quota | **20/hr, 100/day** (new) → **100/hr, 500/day** (after 7 days) | Per SaaS user (`MAX_SENDERS_PER_ACCOUNT=3`, `MAX_API_KEYS_PER_ACCOUNT=5`) |
 
@@ -82,7 +82,10 @@ For rate-limit and lockout keys **only** (never for SMTP delivery):
 
 - **Passwords:** Hashed with **Argon2id** (`@node-rs/argon2`). Signup enforces 5 constraints (10+ chars, uppercase, lowercase, number, symbol).
 - **Sessions:** Short-lived **15-minute HS256 JWT** access cookies + **14-day rotating one-time refresh tokens** (hashed in DB; reusing a rotated token revokes every session for that user). Cookies use `HttpOnly; SameSite=Strict; Path=/` (and `Secure` over HTTPS).
-- **OAuth 2.0:** Google OAuth uses **PKCE (`S256`)** + state cookie validation; GitHub OAuth requires a verified primary email address.
+- **OAuth 2.0 & Pre-Registration Protection:** Google OAuth uses **PKCE (`S256`)** + state cookie validation; GitHub OAuth requires a verified primary email. If an OAuth login matches an existing **unverified** pre-registered account, dOTPost deletes that unverified account (wiping its password, sessions, pre-issued JWTs via a brand-new user ID, API keys, and saved senders) before issuing a clean verified session.
+- **Email Verification Integrity:** `POST /auth/verify-email/send` strictly requires server-configured `SYSTEM_SMTP_USER` / `SYSTEM_SMTP_PASS` and never accepts caller-supplied SMTP credentials.
+- **API Key Least Privilege:** `X-API-Key` credentials can only send/verify OTPs (`/otp/send`, `/otp/verify`) and read scoped logs (`/api/dashboard/logs`). Account, sender, and API key management (`/api/keys`, `/api/senders`, `/auth/me`, `/auth/verify-email/*`) strictly require an interactive user session (`403 SESSION_AUTH_REQUIRED`).
+- **Database TLS Verification:** Remote PostgreSQL connections enforce `rejectUnauthorized: true` by default (optional custom CA via `DATABASE_CA_CERT`).
 - **Saved Sender Passwords:** Encrypted with **AES-256-GCM** using dedicated `ENCRYPTION_KEY` (random 12-byte IV + 16-byte authentication tag per write). Never returned by any API endpoint.
 - **API Keys:** Generated with 192 bits of entropy (`otp_live_…`), displayed once at creation, and stored exclusively as SHA-256 hashes.
 - **Headers & CSP:**

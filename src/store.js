@@ -282,6 +282,11 @@ export function createMemoryStore({ now = Date.now } = {}) {
       return checkFixedWindow(rateLimits, bucketKey, opts);
     },
 
+    async releaseRateLimit(bucketKey) {
+      const record = rateLimits.get(bucketKey);
+      if (record && record.count > 0) record.count -= 1;
+    },
+
     async checkSendLimit(key, opts) {
       return checkFixedWindow(rateLimits, `rl:send:${key}`, opts);
     },
@@ -394,6 +399,29 @@ export function createMemoryStore({ now = Date.now } = {}) {
       u.suspendedAt = status === 'suspended' ? at : null;
       u.updatedAt = at;
       return { ...u };
+    },
+
+    async deleteUser(userId) {
+      const u = usersById.get(userId);
+      if (!u) return false;
+      usersById.delete(userId);
+      usersByEmail.delete(u.email.toLowerCase());
+      for (const [sid, s] of sessionsById.entries()) {
+        if (s.userId === userId) {
+          sessionsById.delete(sid);
+          sessionsByHash.delete(s.refreshTokenHash);
+        }
+      }
+      for (const [cfgId, cfg] of senderConfigsById.entries()) {
+        if (cfg.userId === userId) senderConfigsById.delete(cfgId);
+      }
+      for (const [keyId, k] of apiKeysById.entries()) {
+        if (k.userId === userId) {
+          apiKeysById.delete(keyId);
+          apiKeysByHash.delete(k.keyHash);
+        }
+      }
+      return true;
     },
 
     // ---------- SaaS Sessions ----------
@@ -584,6 +612,14 @@ export function createUpstashStore({ url, token, fetchImpl = fetch, now = Date.n
     'return {c, ttl}',
   ].join('\n');
 
+  // Give back one slot without creating the key or touching its TTL.
+  const RELEASE_LUA = [
+    "if tonumber(redis.call('GET', KEYS[1]) or '0') > 0 then",
+    "  return redis.call('DECR', KEYS[1])",
+    'end',
+    'return 0',
+  ].join('\n');
+
   // Atomic OTP challenge check, attempt increment, and consumption in one Redis Lua script.
   const ATTEMPT_CHALLENGE_LUA = [
     '-- otp:attempt_challenge',
@@ -724,6 +760,10 @@ export function createUpstashStore({ url, token, fetchImpl = fetch, now = Date.n
       return checkRedisLimit(bucketKey, opts);
     },
 
+    async releaseRateLimit(bucketKey) {
+      await command(['EVAL', RELEASE_LUA, '1', bucketKey]);
+    },
+
     async checkSendLimit(key, opts) {
       return checkRedisLimit(`rl:send:${key}`, opts);
     },
@@ -799,7 +839,23 @@ export function createUpstashStore({ url, token, fetchImpl = fetch, now = Date.n
   };
 }
 
-function buildPoolConfig(connectionString) {
+function decodeCaCert(raw) {
+  if (!raw || typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (trimmed.includes('-----BEGIN CERTIFICATE-----')) {
+    return trimmed.replace(/\\n/g, '\n');
+  }
+  try {
+    const decoded = Buffer.from(trimmed, 'base64').toString('utf8');
+    if (decoded.includes('-----BEGIN CERTIFICATE-----')) return decoded;
+  } catch {
+    // Fall through
+  }
+  return trimmed;
+}
+
+export function buildPoolConfig(connectionString, env = process.env) {
   const cfg = {
     connectionString,
     max: 5,
@@ -813,7 +869,12 @@ function buildPoolConfig(connectionString) {
     if (!isLocal && sslMode !== 'disable') {
       parsed.searchParams.delete('sslmode');
       cfg.connectionString = parsed.toString();
-      cfg.ssl = { rejectUnauthorized: false };
+      const insecure = env?.DATABASE_SSL_INSECURE === 'true';
+      const ca = decodeCaCert(env?.DATABASE_CA_CERT);
+      cfg.ssl = {
+        rejectUnauthorized: !insecure,
+        ...(ca ? { ca } : {}),
+      };
     }
   } catch {
     // Keep raw connectionString as provided
@@ -825,8 +886,8 @@ function buildPoolConfig(connectionString) {
  * PostgreSQL adapter for SaaS track (users, sessions, sender_configs, api_keys,
  * audit_logs, and durable otp_logs). Compatible with Vercel Postgres / Neon / Supabase.
  */
-export function createPostgresStore({ connectionString, pool: providedPool, now = Date.now }) {
-  const pool = providedPool || new pg.Pool(buildPoolConfig(connectionString));
+export function createPostgresStore({ connectionString, pool: providedPool, env = process.env, now = Date.now }) {
+  const pool = providedPool || new pg.Pool(buildPoolConfig(connectionString, env));
 
   const mapUser = (r) =>
     r
@@ -968,6 +1029,11 @@ export function createPostgresStore({ connectionString, pool: providedPool, now 
         [userId, status, status === 'suspended' ? reason : null, at],
       );
       return mapUser(rows[0]);
+    },
+
+    async deleteUser(userId) {
+      const res = await pool.query('DELETE FROM users WHERE id = $1', [userId]);
+      return res.rowCount > 0;
     },
 
     // ---------- Sessions ----------
@@ -1237,6 +1303,7 @@ export function createCompositeStore({ kvStore, sqlStore }) {
     getUserById: sqlStore.getUserById.bind(sqlStore),
     markUserEmailVerified: sqlStore.markUserEmailVerified.bind(sqlStore),
     setUserStatus: sqlStore.setUserStatus.bind(sqlStore),
+    deleteUser: sqlStore.deleteUser.bind(sqlStore),
     createSession: sqlStore.createSession.bind(sqlStore),
     getSessionByRefreshHash: sqlStore.getSessionByRefreshHash.bind(sqlStore),
     revokeSession: sqlStore.revokeSession.bind(sqlStore),
@@ -1283,7 +1350,7 @@ export function createStoreFromEnv(env = process.env) {
     : createMemoryStore();
 
   if (hasPostgres) {
-    const sqlStore = createPostgresStore({ connectionString: postgresUrl });
+    const sqlStore = createPostgresStore({ connectionString: postgresUrl, env });
     return {
       kind: hasUpstash ? 'upstash+postgres' : 'memory+postgres',
       store: createCompositeStore({ kvStore, sqlStore }),

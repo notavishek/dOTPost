@@ -12,7 +12,7 @@
   <a href="https://dotpost.asf.run"><img src="https://img.shields.io/badge/Live%20App-dotpost.asf.run-14213D?style=flat-square" alt="Live App" /></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-4B7BFF?style=flat-square" alt="License: MIT" /></a>
   <a href="https://nodejs.org"><img src="https://img.shields.io/badge/Node.js-20.12%2B-17764A?style=flat-square" alt="Node.js 20.12+" /></a>
-  <img src="https://img.shields.io/badge/Tests-79%20Passing-17764A?style=flat-square" alt="79 Passing Tests" />
+  <img src="https://img.shields.io/badge/Tests-89%20Passing-17764A?style=flat-square" alt="89 Passing Tests" />
   <a href="https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fnotavishek%2FdOTPost&env=OTP_SECRET,DASHBOARD_PASSWORD,JWT_SECRET,ENCRYPTION_KEY,UPSTASH_REDIS_REST_URL,UPSTASH_REDIS_REST_TOKEN,DATABASE_URL,REQUIRE_BUSINESS_GMAIL,PERSONAL_GMAIL_DAILY_LIMIT,TRACK_OPENS"><img src="https://img.shields.io/badge/Deploy-Vercel-14213D?style=flat-square&logo=vercel" alt="Deploy with Vercel" /></a>
 </p>
 
@@ -285,7 +285,7 @@ Dive into any topic below — each guide opens in its own clean page with full e
 │   ├── email-template.js        # 12 inline-CSS templates, sanitize-html allowlist, renderer
 │   └── deliverability.js        # Live DNS SPF/DKIM/DMARC inspector, spam-score X-Ray, sender health
 ├── public/                      # Zero-framework frontend (/, /studio, /dashboard, /keys, /login, /signup)
-├── test/                        # 79 automated node:test security, deliverability, store & auth tests
+├── test/                        # 89 automated node:test security, deliverability, store & auth tests
 ├── docker/                      # Production Dockerfile & docker-compose.yml
 ├── docs/                        # Tabbed guides & PostgreSQL SQL migrations (001_init, 002_phase5)
 ├── server.js                    # Self-hosted HTTP server entrypoint
@@ -300,7 +300,7 @@ Dive into any topic below — each guide opens in its own clean page with full e
 npm test
 ```
 
-All **79 automated tests** (`node --test`) cover atomic 20-way parallel verify races, brute-force lockouts, Gmail dot/`+suffix` alias limits, personal Gmail risk consent, OAuth PKCE flows, multi-tenant isolation, HTML XSS sanitization, and DNS/template scoring.
+All **89 automated tests** (`node --test`) cover atomic 20-way parallel verify races, OAuth pre-registration takeover protection, cross-tenant send-limit isolation, API-key privilege scoping, `x-admin-password` rate limiting, brute-force lockouts, Gmail dot/`+suffix` alias limits, personal Gmail risk consent, PostgreSQL TLS verification, HTML XSS sanitization, and DNS/template scoring.
 
 Security and deliverability come first — read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a PR.
 

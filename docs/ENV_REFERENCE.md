@@ -34,7 +34,9 @@ Complete reference of every environment variable supported by **dOTPost**, inclu
 | --- | --- | --- | --- | --- |
 | `UPSTASH_REDIS_REST_URL` | Config | **Yes on Vercel** | *(memory locally)* | Upstash Redis REST URL for atomic Lua `EVAL` challenges, rate limits, and lockouts. |
 | `UPSTASH_REDIS_REST_TOKEN` | **Sensitive** | **Yes on Vercel** | *(memory locally)* | Upstash Redis REST Bearer token. |
-| `DATABASE_URL` | **Sensitive** | SaaS persistence | *(memory locally)* | PostgreSQL connection string (`users`, `sessions`, `sender_configs`, `api_keys`, `otp_logs`, `audit_logs`). Auto-detects `POSTGRES_URL` and `POSTGRES_PRISMA_URL` as fallbacks (Supabase / Vercel Postgres). |
+| `DATABASE_URL` | **Sensitive** | SaaS persistence | *(memory locally)* | PostgreSQL connection string (`users`, `sessions`, `sender_configs`, `api_keys`, `otp_logs`, `audit_logs`). Auto-detects `POSTGRES_URL` and `POSTGRES_PRISMA_URL` as fallbacks. Remote connections enforce `rejectUnauthorized: true` by default. |
+| `DATABASE_CA_CERT` | Config | Optional | *(system CA)* | Optional PEM (or base64 PEM) CA certificate for remote PostgreSQL TLS verification (e.g., Supabase SSL root cert). |
+| `DATABASE_SSL_INSECURE` | Config | Optional | `false` | Set `true` only if a legacy remote PostgreSQL server uses an unverified self-signed certificate. Not recommended for production. |
 
 ---
 
@@ -77,5 +79,5 @@ Complete reference of every environment variable supported by **dOTPost**, inclu
 | `GOOGLE_CLIENT_SECRET` | **Sensitive** | Optional | *(none)* | Google OAuth 2.0 Client Secret. |
 | `GITHUB_CLIENT_ID` | Config | Optional | *(none)* | GitHub OAuth App Client ID (callback: `<BASE_URL>/auth/github/callback`). |
 | `GITHUB_CLIENT_SECRET` | **Sensitive** | Optional | *(none)* | GitHub OAuth App Client Secret. |
-| `SYSTEM_SMTP_USER` | Config | Optional | *(none)* | System Google Workspace mailbox used by `POST /auth/verify-email/send` for SaaS email verification OTPs. |
+| `SYSTEM_SMTP_USER` | Config | Required for email verification | *(none)* | System Google Workspace mailbox used by `POST /auth/verify-email/send` for SaaS email verification OTPs. Without it and `SYSTEM_SMTP_PASS`, the endpoint returns `503`. |
 | `SYSTEM_SMTP_PASS` | **Sensitive** | Optional | *(none)* | 16-letter App Password for `SYSTEM_SMTP_USER`. |
