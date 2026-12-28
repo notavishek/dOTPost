@@ -1840,7 +1840,10 @@ export function createApp({
   });
 
   app.get('/api/dashboard/logs', requireDashboardScope, async (req, res) => {
-    const { limit, offset, status, from, search, tag } = req.query;
+    const { limit, offset, status, from, search, tag, days } = req.query;
+    const parsedDays = typeof days === 'string' && days.trim() ? Number(days) : 0;
+    const clampedDays = Number.isFinite(parsedDays) && parsedDays > 0 ? Math.min(7, parsedDays) : 0;
+    const since = clampedDays > 0 ? now() - clampedDays * 24 * 60 * 60 * 1000 : 0;
     const data = await store.listLogs({
       limit: typeof limit === 'string' ? Number(limit) : 50,
       offset: typeof offset === 'string' ? Number(offset) : 0,
@@ -1848,6 +1851,7 @@ export function createApp({
       from: typeof from === 'string' ? from : '',
       search: typeof search === 'string' ? search : '',
       tag: typeof tag === 'string' ? tag : '',
+      since,
       userId: req.dashboardScope.userId,
     });
     res.json(data);

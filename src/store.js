@@ -31,7 +31,7 @@ function applyLogEvent(entry, event, nextStatus) {
 
 function filterAndSummarizeLogs(
   allEntries,
-  { limit = 50, offset = 0, status = '', from = '', search = '', tag = '', userId = null } = {},
+  { limit = 50, offset = 0, status = '', from = '', search = '', tag = '', since = 0, userId = null } = {},
 ) {
   // Multi-tenant isolation: when userId is provided, only consider that user's logs.
   const entries = userId
@@ -74,9 +74,12 @@ function filterAndSummarizeLogs(
   );
 
   const fromFilter = from.trim().toLowerCase();
-  const scopedBySender = fromFilter
-    ? entries.filter((e) => (e.from || '').toLowerCase() === fromFilter)
-    : entries;
+  const sinceMs = Number(since) > 0 ? Number(since) : 0;
+  const scopedBySender = entries.filter((e) => {
+    if (fromFilter && (e.from || '').toLowerCase() !== fromFilter) return false;
+    if (sinceMs > 0 && (Number(e.createdAt) || 0) < sinceMs) return false;
+    return true;
+  });
 
   const stats = {
     total: scopedBySender.length,

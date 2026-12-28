@@ -715,3 +715,49 @@ test('password reset sends link-free 6-digit OTP (immune to X-Forwarded-Host spo
   assert.equal(srv.transportConfigs[0].greetingTimeout, 10_000);
   assert.equal(srv.transportConfigs[0].socketTimeout, 15_000);
 });
+
+test('GET /api/dashboard/logs supports days filter up to 7 days', async (t) => {
+  const baseTime = 1_800_000_000_000;
+  const dayMs = 24 * 60 * 60 * 1000;
+  const { base, store } = await startServer(t, {
+    initialClock: baseTime,
+    enableAuth: false,
+    dashboardPublic: true,
+  });
+
+  const makeRow = (id, daysAgo) => ({
+    id,
+    createdAt: baseTime - daysAgo * dayMs,
+    status: 'Verified',
+    events: [{ type: 'Verified', at: baseTime - daysAgo * dayMs }],
+    subject: `Msg ${daysAgo}d`,
+    from: 'no-reply@acme.com',
+    to: 'user@example.com',
+    appName: 'Acme',
+    templateId: 'minimal-light',
+    tags: [],
+    htmlPreview: '<p>x</p>',
+  });
+
+  await store.addLog(makeRow('000000000000000000000001', 0.2));
+  await store.addLog(makeRow('000000000000000000000002', 2));
+  await store.addLog(makeRow('000000000000000000000003', 5));
+  await store.addLog(makeRow('000000000000000000000004', 10));
+
+  const d1 = await (await fetch(`${base}/api/dashboard/logs?days=1`)).json();
+  assert.equal(d1.filteredTotal, 1);
+
+  const d3 = await (await fetch(`${base}/api/dashboard/logs?days=3`)).json();
+  assert.equal(d3.filteredTotal, 2);
+
+  const d7 = await (await fetch(`${base}/api/dashboard/logs?days=7`)).json();
+  assert.equal(d7.filteredTotal, 3);
+
+  // Values > 7 are clamped to 7 days
+  const d30 = await (await fetch(`${base}/api/dashboard/logs?days=30`)).json();
+  assert.equal(d30.filteredTotal, 3);
+
+  // Unfiltered returns all 4
+  const all = await (await fetch(`${base}/api/dashboard/logs`)).json();
+  assert.equal(all.filteredTotal, 4);
+});

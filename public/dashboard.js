@@ -10,6 +10,7 @@ const state = {
   authEnabled: false,
   adminPasswordEnabled: false,
   activeSender: '',
+  activeDays: 'all', // '1' | '3' | '7' | 'all'
   senders: [],
   offset: 0,
   total: 0,
@@ -363,6 +364,7 @@ async function loadMessages({ showSkeleton = false } = {}) {
     search: $('searchInput').value.trim(),
   });
   if (state.activeSender) params.set('from', state.activeSender);
+  if (state.activeDays && state.activeDays !== 'all') params.set('days', state.activeDays);
   const tagVal = $('tagInput').value.trim();
   if (tagVal) params.set('tag', tagVal);
 
@@ -396,7 +398,7 @@ async function loadMessages({ showSkeleton = false } = {}) {
   $('statVerified').textContent = String(stats?.verified ?? 0);
   $('statFailed').textContent = String((stats?.failed ?? 0) + (stats?.locked ?? 0));
 
-  renderActivityPanel(stats, logs);
+  renderActivityPanel(stats, logs, total);
 
   $('logCount').textContent =
     filteredTotal === state.total
@@ -603,13 +605,14 @@ async function loadDirectory() {
   renderDirectory();
 }
 
-// ---------- #11 Proportional Status Breakdown & 24h Sparkline ----------
-function renderActivityPanel(stats = {}, logs = []) {
+// ---------- #11 Proportional Status Breakdown & 24h–7d Activity Sparkline ----------
+function renderActivityPanel(stats = {}, logs = [], totalAllTime = 0) {
   const panel = $('activityPanel');
   if (!panel) return;
   const total = Number(stats.total) || 0;
-  panel.hidden = total === 0;
-  if (total === 0) return;
+  const hasAnyLogs = total > 0 || Number(totalAllTime) > 0;
+  panel.hidden = !hasAnyLogs && state.activeDays === 'all';
+  if (panel.hidden) return;
 
   const verifiedCount = Number(stats.verified) || 0;
   const failedCount = (Number(stats.failed) || 0) + (Number(stats.locked) || 0);
@@ -617,6 +620,12 @@ function renderActivityPanel(stats = {}, logs = []) {
   const currentFilter = $('statusFilter')?.value || 'all';
 
   if ($('segResetBtn')) $('segResetBtn').hidden = currentFilter === 'all';
+
+  document.querySelectorAll('.range-pill').forEach((btn) => {
+    const active = btn.dataset.days === state.activeDays;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
 
   const segments = [
     { key: 'Verified', label: 'Verified', count: verifiedCount, cls: 'seg-verified' },
@@ -660,20 +669,82 @@ function renderActivityPanel(stats = {}, logs = []) {
     legendEl.appendChild(lBtn);
   }
 
-  // Build 24 hourly buckets from loaded logs
+  const summaryEl = $('statusSummary');
+  if (summaryEl) {
+    const verifyPct = total > 0 ? Math.round((verifiedCount / total) * 100) : 0;
+    const failPct = total > 0 ? Math.round((failedCount / total) * 100) : 0;
+    const rangeLabel =
+      state.activeDays === '1'
+        ? 'Last 24 hours'
+        : state.activeDays === '3'
+          ? 'Last 3 days'
+          : state.activeDays === '7'
+            ? 'Last 7 days'
+            : 'All time';
+    summaryEl.innerHTML = '';
+    const items = [
+      ['Verify rate ', `${verifyPct}%`, verifyPct >= 50 ? 'ok' : ''],
+      ['Fail rate ', `${failPct}%`, failPct > 0 ? 'err' : ''],
+      ['Window ', rangeLabel, ''],
+    ];
+    for (const [label, val, cls] of items) {
+      const span = document.createElement('span');
+      span.textContent = label;
+      const strong = document.createElement('strong');
+      if (cls) strong.className = cls;
+      strong.textContent = val;
+      span.appendChild(strong);
+      summaryEl.appendChild(span);
+    }
+  }
+
+  // Build activity buckets matching selected range (24h, 3d, 7d / All)
   const nowMs = Date.now();
   const hourMs = 60 * 60 * 1000;
-  const buckets = Array.from({ length: 24 }, (_, idx) => ({
-    hoursAgo: 23 - idx,
+  const dayMs = 24 * hourMs;
+  const rangeKey = state.activeDays;
+  const titleEl = $('sparkRangeTitle');
+  const axisEl = $('sparkAxis');
+
+  let bucketCount = 7;
+  let bucketMs = dayMs;
+  let axisLabels = ['6d ago', '3d ago', 'Today'];
+  let formatWhen = (stepsAgo) => (stepsAgo === 0 ? 'Today' : stepsAgo === 1 ? 'Yesterday' : `${stepsAgo}d ago`);
+
+  if (rangeKey === '1') {
+    if (titleEl) titleEl.textContent = 'Last 24 hours';
+    bucketCount = 24;
+    bucketMs = hourMs;
+    axisLabels = ['24h ago', '12h ago', 'Now'];
+    formatWhen = (stepsAgo) => (stepsAgo === 0 ? 'Last hour' : `${stepsAgo}h ago`);
+  } else if (rangeKey === '3') {
+    if (titleEl) titleEl.textContent = 'Last 3 days';
+    bucketCount = 24;
+    bucketMs = 3 * hourMs;
+    axisLabels = ['3d ago', '36h ago', 'Now'];
+    formatWhen = (stepsAgo) => (stepsAgo === 0 ? 'Last 3h' : `${stepsAgo * 3}h ago`);
+  } else {
+    if (titleEl) titleEl.textContent = rangeKey === '7' ? 'Last 7 days' : 'Activity (7d)';
+    bucketCount = 7;
+    bucketMs = dayMs;
+    axisLabels = ['6d ago', '3d ago', 'Today'];
+  }
+
+  if (axisEl) {
+    axisEl.innerHTML = axisLabels.map((l) => `<span>${l}</span>`).join('');
+  }
+
+  const buckets = Array.from({ length: bucketCount }, (_, idx) => ({
+    stepsAgo: bucketCount - 1 - idx,
     total: 0,
     verified: 0,
     failed: 0,
   }));
   for (const row of logs) {
     const age = nowMs - (Number(row.createdAt) || 0);
-    if (age < 0 || age >= 24 * hourMs) continue;
-    const ago = Math.floor(age / hourMs);
-    const b = buckets[23 - ago];
+    if (age < 0 || age >= bucketCount * bucketMs) continue;
+    const ago = Math.floor(age / bucketMs);
+    const b = buckets[bucketCount - 1 - ago];
     if (!b) continue;
     b.total += 1;
     if (row.status === 'Verified') b.verified += 1;
@@ -691,7 +762,7 @@ function renderActivityPanel(stats = {}, logs = []) {
     bar.className =
       'spark-bar' + (b.failed > 0 && b.failed >= b.total / 2 ? ' has-fail' : b.total > 0 ? ' has-data' : '');
     bar.style.height = `${pctH}%`;
-    const when = b.hoursAgo === 0 ? 'Last hour' : `${b.hoursAgo}h ago`;
+    const when = formatWhen(b.stepsAgo);
     const info = `${when} — ${b.total} logged · ${b.verified} verified · ${b.failed} failed`;
     bar.setAttribute('aria-label', info);
     bar.addEventListener('mouseenter', () => {
@@ -1165,6 +1236,14 @@ $('quickVerifyForm')?.addEventListener('submit', async (e) => {
   }
 });
 
+document.querySelectorAll('.range-pill').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    state.activeDays = btn.dataset.days || 'all';
+    state.offset = 0;
+    loadMessages();
+  });
+});
+
 $('segResetBtn')?.addEventListener('click', () => {
   $('statusFilter').value = 'all';
   state.offset = 0;
@@ -1196,6 +1275,7 @@ $('resetFiltersBtn').addEventListener('click', () => {
   $('tagInput').value = '';
   $('statusFilter').value = 'all';
   state.activeSender = '';
+  state.activeDays = 'all';
   state.offset = 0;
   setUrlEmail('');
   loadMessages({ showSkeleton: true });

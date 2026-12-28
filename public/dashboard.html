@@ -151,15 +151,22 @@
               </div>
               <div class="status-bar" id="statusBar" role="group" aria-label="Filter by status segment"></div>
               <div class="status-legend" id="statusLegend"></div>
+              <div class="status-summary" id="statusSummary"></div>
             </div>
-            <div class="activity-col">
+            <div class="activity-col activity-col-right">
               <div class="activity-head">
-                <span class="activity-title">Last 24 hours</span>
-                <span class="spark-tooltip" id="sparkTooltip">Hover any bar to inspect</span>
+                <span class="activity-title" id="sparkRangeTitle">Activity (7d)</span>
+                <div class="range-pills" id="rangePills" role="group" aria-label="Filter logs by time range">
+                  <button type="button" class="range-pill" data-days="1">24h</button>
+                  <button type="button" class="range-pill" data-days="3">3d</button>
+                  <button type="button" class="range-pill" data-days="7">7d</button>
+                  <button type="button" class="range-pill active" data-days="all">All</button>
+                </div>
               </div>
-              <div class="spark-bars" id="sparkBars" aria-label="Hourly message volume"></div>
-              <div class="spark-axis" aria-hidden="true">
-                <span>24h ago</span><span>12h ago</span><span>Now</span>
+              <div class="spark-tooltip" id="sparkTooltip">Hover any bar to inspect</div>
+              <div class="spark-bars" id="sparkBars" aria-label="Message volume"></div>
+              <div class="spark-axis" id="sparkAxis" aria-hidden="true">
+                <span>6d ago</span><span>3d ago</span><span>Today</span>
               </div>
             </div>
           </section>
