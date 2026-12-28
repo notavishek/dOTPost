@@ -714,7 +714,7 @@
 }
 
 .status-seg.seg-verified { background: var(--color-success); }
-.status-seg.seg-sent { background: var(--color-primary); }
+.status-seg.seg-sent { background: var(--color-accent); }
 .status-seg.seg-failed { background: var(--color-error); }
 
 .status-legend {
@@ -756,7 +756,7 @@
 }
 
 .legend-swatch.seg-verified { background: var(--color-success); }
-.legend-swatch.seg-sent { background: var(--color-primary); }
+.legend-swatch.seg-sent { background: var(--color-accent); }
 .legend-swatch.seg-failed { background: var(--color-error); }
 
 .spark-tooltip {
@@ -784,7 +784,7 @@
 }
 
 .spark-bar.has-data {
-  background: var(--color-primary);
+  background: var(--color-accent);
 }
 
 .spark-bar.has-fail {

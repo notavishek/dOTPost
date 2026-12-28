@@ -326,7 +326,7 @@ $('copyCloneBtn')?.addEventListener('click', async (e) => {
     envelope.setAttribute('transform', `translate(${(pt.x - 18).toFixed(1)}, ${(pt.y - 18).toFixed(1)})`);
     primaryFill.style.strokeDashoffset = String((1 - travelT) * pathLen);
 
-    $('jNodeSmtp')?.setAttribute('stroke', travelT >= 0.5 ? '#1F4FD8' : '#B8C2CF');
+    $('jNodeSmtp')?.setAttribute('stroke', travelT >= 0.5 ? '#4B7BFF' : '#B8C2CF');
     $('jBoxPrimary')?.setAttribute('stroke', travelT >= 0.94 ? '#17764A' : '#B8C2CF');
     $('jBoxPrimary')?.setAttribute('stroke-width', travelT >= 0.94 ? '2.5' : '2');
   }
