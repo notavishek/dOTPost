@@ -62,7 +62,7 @@ test('HS256 access tokens reject tampering and expiry', () => {
   const secret = sha256Buf('test-jwt-secret');
   const token = signAccessToken({ id: 'u1', email: 'a@b.com', emailVerified: true }, secret, () => clock);
   const decoded = verifyAccessToken(token, secret, () => clock);
-  assert.deepEqual(decoded, { id: 'u1', email: 'a@b.com', emailVerified: true });
+  assert.deepEqual(decoded, { id: 'u1', email: 'a@b.com', emailVerified: true, tokenVersion: 0 });
 
   // Tamper payload
   const parts = token.split('.');

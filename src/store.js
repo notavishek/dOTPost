@@ -161,6 +161,7 @@ export function createMemoryStore({ now = Date.now } = {}) {
   const senderConfigsById = new Map();
   const apiKeysById = new Map();
   const apiKeysByHash = new Map();
+  const passwordResetTokensByHash = new Map();
   const auditLogs = [];
 
   setInterval(() => {
@@ -170,6 +171,9 @@ export function createMemoryStore({ now = Date.now } = {}) {
     }
     for (const [id, r] of challenges) {
       if (t > r.expiresAt) challenges.delete(id);
+    }
+    for (const [h, r] of passwordResetTokensByHash) {
+      if (r.usedAt || t >= r.expiresAt) passwordResetTokensByHash.delete(h);
     }
     for (const map of [failures, rateLimits]) {
       for (const [k, r] of map) {
@@ -365,6 +369,7 @@ export function createMemoryStore({ now = Date.now } = {}) {
         suspendedReason: null,
         suspendedAt: null,
         dailyQuota: null,
+        tokenVersion: 0,
         ...user,
         email: key,
       };
@@ -387,6 +392,15 @@ export function createMemoryStore({ now = Date.now } = {}) {
       const u = usersById.get(userId);
       if (!u) return null;
       u.emailVerified = true;
+      u.updatedAt = at;
+      return { ...u };
+    },
+
+    async updateUserPassword(userId, passwordHash, at = now()) {
+      const u = usersById.get(userId);
+      if (!u) return null;
+      u.passwordHash = passwordHash;
+      u.tokenVersion = Number(u.tokenVersion || 0) + 1;
       u.updatedAt = at;
       return { ...u };
     },
@@ -421,7 +435,30 @@ export function createMemoryStore({ now = Date.now } = {}) {
           apiKeysByHash.delete(k.keyHash);
         }
       }
+      for (const [h, r] of passwordResetTokensByHash.entries()) {
+        if (r.userId === userId) passwordResetTokensByHash.delete(h);
+      }
       return true;
+    },
+
+    // ---------- Password Reset Tokens (hashed, expiring, single-use) ----------
+    async createPasswordResetToken(record) {
+      const t = record.createdAt || now();
+      for (const existing of passwordResetTokensByHash.values()) {
+        if (existing.userId === record.userId && !existing.usedAt) {
+          existing.usedAt = t;
+        }
+      }
+      const copy = { ...record, usedAt: null, createdAt: t };
+      passwordResetTokensByHash.set(copy.tokenHash, copy);
+      return { ...copy };
+    },
+
+    async consumePasswordResetToken(tokenHash, at = now()) {
+      const rec = passwordResetTokensByHash.get(tokenHash);
+      if (!rec || rec.usedAt || at >= rec.expiresAt) return null;
+      rec.usedAt = at;
+      return { ...rec };
     },
 
     // ---------- SaaS Sessions ----------
@@ -537,6 +574,18 @@ export function createMemoryStore({ now = Date.now } = {}) {
       apiKeysById.delete(id);
       apiKeysByHash.delete(k.keyHash);
       return true;
+    },
+
+    async deleteAllUserApiKeys(userId) {
+      let deleted = 0;
+      for (const [keyId, k] of apiKeysById.entries()) {
+        if (k.userId === userId) {
+          apiKeysById.delete(keyId);
+          apiKeysByHash.delete(k.keyHash);
+          deleted += 1;
+        }
+      }
+      return deleted;
     },
 
     // ---------- Audit Logs ----------
@@ -900,6 +949,7 @@ export function createPostgresStore({ connectionString, pool: providedPool, env 
           suspendedReason: r.suspended_reason || null,
           suspendedAt: r.suspended_at ? new Date(r.suspended_at).getTime() : null,
           dailyQuota: r.daily_quota ?? null,
+          tokenVersion: Number(r.token_version || 0),
           createdAt: new Date(r.created_at).getTime(),
           updatedAt: new Date(r.updated_at).getTime(),
         }
@@ -1018,6 +1068,18 @@ export function createPostgresStore({ connectionString, pool: providedPool, env 
       return mapUser(rows[0]);
     },
 
+    async updateUserPassword(userId, passwordHash, at = now()) {
+      const { rows } = await pool.query(
+        `UPDATE users
+         SET password_hash = $2,
+             token_version = COALESCE(token_version, 0) + 1,
+             updated_at = to_timestamp($3 / 1000.0)
+         WHERE id = $1 RETURNING *`,
+        [userId, passwordHash, at],
+      );
+      return mapUser(rows[0]);
+    },
+
     async setUserStatus(userId, { status, reason = null, at = now() }) {
       const { rows } = await pool.query(
         `UPDATE users
@@ -1034,6 +1096,51 @@ export function createPostgresStore({ connectionString, pool: providedPool, env 
     async deleteUser(userId) {
       const res = await pool.query('DELETE FROM users WHERE id = $1', [userId]);
       return res.rowCount > 0;
+    },
+
+    // ---------- Password Reset Tokens ----------
+    async createPasswordResetToken(record) {
+      const createdAt = record.createdAt || now();
+      await pool.query(
+        `UPDATE password_reset_tokens SET used_at = to_timestamp($2 / 1000.0)
+         WHERE user_id = $1 AND used_at IS NULL`,
+        [record.userId, createdAt],
+      );
+      const { rows } = await pool.query(
+        `INSERT INTO password_reset_tokens (id, user_id, token_hash, expires_at, used_at, created_at)
+         VALUES ($1, $2, $3, to_timestamp($4 / 1000.0), NULL, to_timestamp($5 / 1000.0))
+         RETURNING *`,
+        [record.id, record.userId, record.tokenHash, record.expiresAt, createdAt],
+      );
+      const r = rows[0];
+      return {
+        id: r.id,
+        userId: r.user_id,
+        tokenHash: r.token_hash,
+        expiresAt: new Date(r.expires_at).getTime(),
+        usedAt: r.used_at ? new Date(r.used_at).getTime() : null,
+        createdAt: new Date(r.created_at).getTime(),
+      };
+    },
+
+    async consumePasswordResetToken(tokenHash, at = now()) {
+      const { rows } = await pool.query(
+        `UPDATE password_reset_tokens
+         SET used_at = to_timestamp($2 / 1000.0)
+         WHERE token_hash = $1 AND used_at IS NULL AND expires_at > to_timestamp($2 / 1000.0)
+         RETURNING *`,
+        [tokenHash, at],
+      );
+      const r = rows[0];
+      if (!r) return null;
+      return {
+        id: r.id,
+        userId: r.user_id,
+        tokenHash: r.token_hash,
+        expiresAt: new Date(r.expires_at).getTime(),
+        usedAt: r.used_at ? new Date(r.used_at).getTime() : null,
+        createdAt: new Date(r.created_at).getTime(),
+      };
     },
 
     // ---------- Sessions ----------
@@ -1187,6 +1294,11 @@ export function createPostgresStore({ connectionString, pool: providedPool, env 
       return res.rowCount > 0;
     },
 
+    async deleteAllUserApiKeys(userId) {
+      const res = await pool.query('DELETE FROM api_keys WHERE user_id = $1', [userId]);
+      return res.rowCount || 0;
+    },
+
     // ---------- Durable OTP Logs ----------
     async addLog(entry) {
       await pool.query(
@@ -1302,8 +1414,11 @@ export function createCompositeStore({ kvStore, sqlStore }) {
     getUserByEmail: sqlStore.getUserByEmail.bind(sqlStore),
     getUserById: sqlStore.getUserById.bind(sqlStore),
     markUserEmailVerified: sqlStore.markUserEmailVerified.bind(sqlStore),
+    updateUserPassword: sqlStore.updateUserPassword.bind(sqlStore),
     setUserStatus: sqlStore.setUserStatus.bind(sqlStore),
     deleteUser: sqlStore.deleteUser.bind(sqlStore),
+    createPasswordResetToken: sqlStore.createPasswordResetToken.bind(sqlStore),
+    consumePasswordResetToken: sqlStore.consumePasswordResetToken.bind(sqlStore),
     createSession: sqlStore.createSession.bind(sqlStore),
     getSessionByRefreshHash: sqlStore.getSessionByRefreshHash.bind(sqlStore),
     revokeSession: sqlStore.revokeSession.bind(sqlStore),
@@ -1319,6 +1434,7 @@ export function createCompositeStore({ kvStore, sqlStore }) {
     getApiKeyByHash: sqlStore.getApiKeyByHash.bind(sqlStore),
     touchApiKey: sqlStore.touchApiKey.bind(sqlStore),
     deleteApiKey: sqlStore.deleteApiKey.bind(sqlStore),
+    deleteAllUserApiKeys: sqlStore.deleteAllUserApiKeys.bind(sqlStore),
     addLog: sqlStore.addLog.bind(sqlStore),
     getLog: sqlStore.getLog.bind(sqlStore),
     appendLogEvent: sqlStore.appendLogEvent.bind(sqlStore),

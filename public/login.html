@@ -69,7 +69,10 @@
           </div>
 
           <div class="field">
-            <label for="authPassword">Password</label>
+            <div class="field-head">
+              <label for="authPassword">Password</label>
+              <button type="button" class="text-link-btn" id="forgotPasswordBtn">Forgot password?</button>
+            </div>
             <div class="password-wrap">
               <input id="authPassword" type="password" required autocomplete="current-password" placeholder="Enter your password" />
               <button type="button" class="pw-toggle" data-toggle-target="authPassword" aria-label="Show password" aria-pressed="false">
@@ -79,8 +82,34 @@
           </div>
 
           <div id="authError" class="banner err auth-error-banner" role="alert" hidden></div>
+          <div id="authSuccess" class="banner ok auth-error-banner" role="status" hidden></div>
 
           <button type="submit" class="primary auth-submit" id="authSubmit">Sign in with email</button>
+        </form>
+
+        <form id="resetRequestForm" hidden novalidate>
+          <div class="field">
+            <label for="resetEmail">Account email</label>
+            <input id="resetEmail" type="email" required autocomplete="email" placeholder="you@yourdomain.com" />
+          </div>
+          <div id="resetRequestMsg" class="banner auth-error-banner" role="status" hidden></div>
+          <button type="submit" class="primary auth-submit" id="resetRequestSubmit">Send reset link</button>
+          <button type="button" class="secondary auth-submit auth-back-btn" id="backToLoginFromReq">Back to sign in</button>
+        </form>
+
+        <form id="resetConfirmForm" hidden novalidate>
+          <div class="field">
+            <label for="resetNewPassword">New password (10+ characters)</label>
+            <div class="password-wrap">
+              <input id="resetNewPassword" type="password" required minlength="10" maxlength="128" autocomplete="new-password" placeholder="Enter a new strong password" />
+              <button type="button" class="pw-toggle" data-toggle-target="resetNewPassword" aria-label="Show new password" aria-pressed="false">
+                <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#icon-eye"></use></svg>
+              </button>
+            </div>
+          </div>
+          <div id="resetConfirmMsg" class="banner auth-error-banner" role="status" hidden></div>
+          <button type="submit" class="primary auth-submit" id="resetConfirmSubmit">Update password</button>
+          <button type="button" class="secondary auth-submit auth-back-btn" id="backToLoginFromConfirm">Back to sign in</button>
         </form>
 
         <div class="auth-foot">

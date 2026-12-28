@@ -82,7 +82,7 @@ Complete reference of every environment variable supported by **dOTPost**, inclu
 | `GOOGLE_CLIENT_SECRET` | **Sensitive** | Optional | *(none)* | Google OAuth 2.0 Client Secret. |
 | `GITHUB_CLIENT_ID` | Config | Optional | *(none)* | GitHub OAuth App Client ID (callback: `<BASE_URL>/auth/github/callback`). |
 | `GITHUB_CLIENT_SECRET` | **Sensitive** | Optional | *(none)* | GitHub OAuth App Client Secret. |
-| `SYSTEM_SMTP_USER` | Config | Required for email verification | *(none)* | System Google Workspace mailbox used by `POST /auth/verify-email/send` for SaaS email verification OTPs. Without it and `SYSTEM_SMTP_PASS`, the endpoint returns `503`. |
+| `SYSTEM_SMTP_USER` | Config | Required for email verification & password reset | *(none)* | System Google Workspace mailbox used by `POST /auth/verify-email/send` and `POST /auth/password-reset/request`. Without it and `SYSTEM_SMTP_PASS`, both endpoints return `503`. |
 | `SYSTEM_SMTP_PASS` | **Sensitive** | Optional | *(none)* | 16-letter App Password for `SYSTEM_SMTP_USER`. |
 | `TURNSTILE_SITE_KEY` | Config | Optional | *(none)* | Cloudflare Turnstile widget site key. Turnstile on `/signup` activates only when both site key and secret key are set. |
 | `TURNSTILE_SECRET_KEY` *(or `TURNSTILE_SECRET`)* | **Sensitive** | Optional | *(none)* | Cloudflare Turnstile server-side secret key verified against `challenges.cloudflare.com/turnstile/v0/siteverify`. |

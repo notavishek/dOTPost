@@ -90,6 +90,7 @@ export function signAccessToken(user, secretBuf, now = Date.now) {
       sub: user.id,
       email: user.email,
       ver: Boolean(user.emailVerified),
+      tv: Number(user.tokenVersion || 0),
       typ: 'access',
       iat,
       exp: iat + ACCESS_TOKEN_TTL_SEC,
@@ -105,6 +106,7 @@ export function verifyAccessToken(token, secretBuf, now = Date.now) {
     id: payload.sub,
     email: payload.email,
     emailVerified: Boolean(payload.ver),
+    tokenVersion: typeof payload.tv === 'number' ? payload.tv : 0,
   };
 }
 
@@ -263,6 +265,7 @@ export function createAuthService({ store, jwtSecret, encryptionKey, now = Date.
     if (!decoded) return { invalid: true };
     const user = await store.getUserById(decoded.id);
     if (!user) return { invalid: true };
+    if (decoded.tokenVersion !== Number(user.tokenVersion || 0)) return { invalid: true };
     if (user.status === 'suspended') {
       return { suspended: true, reason: user.suspendedReason || null };
     }

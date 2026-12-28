@@ -240,3 +240,217 @@ test('Turnstile enforces server-side siteverify on signup and updates CSP when k
   assert.equal(sentParams.get('response'), 'valid-token-123');
   assert.equal(sentParams.get('remoteip'), '198.51.100.42');
 });
+
+test('password reset requires SYSTEM_SMTP_*, returns identical response for missing/existing accounts, and rate limits IP & email', async (t) => {
+  // 1. Without SYSTEM_SMTP_*, returns 503 and ignores caller-supplied SMTP
+  const noSmtp = await startServer(t, { enableAuth: true, systemSmtp: null });
+  const unavail = await fetch(`${noSmtp.base}/auth/password-reset/request`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      email: 'someone@example.com',
+      smtp_user: 'attacker@evil.com',
+      smtp_pass: 'abcdefghijklmnop',
+    }),
+  });
+  assert.equal(unavail.status, 503);
+  assert.equal(noSmtp.sent.length, 0);
+
+  // 2. With SYSTEM_SMTP_*, identical response whether account exists or not
+  const { base, sent } = await startServer(t, {
+    enableAuth: true,
+    baseUrl: 'https://dotpost.example.com',
+    systemSmtp: { user: 'system@dotpost.example.com', pass: 'abcdefghijklmnop' },
+    authLimit: { windowMs: 60_000, limit: 3 },
+  });
+
+  const signup = await fetch(`${base}/auth/signup`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-forwarded-for': '198.51.100.1' },
+    body: JSON.stringify({ email: 'alice@example.com', password: 'OldPassword123!' }),
+  });
+  assert.equal(signup.status, 201);
+
+  const reqExisting = await fetch(`${base}/auth/password-reset/request`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-forwarded-for': '198.51.100.2' },
+    body: JSON.stringify({ email: 'alice@example.com' }),
+  });
+  const bodyExisting = await reqExisting.json();
+
+  const reqMissing = await fetch(`${base}/auth/password-reset/request`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-forwarded-for': '198.51.100.3' },
+    body: JSON.stringify({ email: 'nobody@example.com' }),
+  });
+  const bodyMissing = await reqMissing.json();
+
+  assert.equal(reqExisting.status, 200);
+  assert.equal(reqMissing.status, 200);
+  assert.deepEqual(bodyExisting, bodyMissing);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].auth.user, 'system@dotpost.example.com');
+  assert.equal(sent[0].to, 'alice@example.com');
+
+  // 3. Per-email rate limit (across different IPs)
+  for (let i = 0; i < 2; i++) {
+    const r = await fetch(`${base}/auth/password-reset/request`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-forwarded-for': `198.51.100.${10 + i}` },
+      body: JSON.stringify({ email: 'alice@example.com' }),
+    });
+    assert.equal(r.status, 200);
+  }
+  const emailLimited = await fetch(`${base}/auth/password-reset/request`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-forwarded-for': '198.51.100.99' },
+    body: JSON.stringify({ email: 'alice@example.com' }),
+  });
+  assert.equal(emailLimited.status, 429);
+
+  // 4. Per-IP rate limit (across different emails)
+  for (let i = 0; i < 3; i++) {
+    const r = await fetch(`${base}/auth/password-reset/request`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.77' },
+      body: JSON.stringify({ email: `other${i}@example.com` }),
+    });
+    assert.equal(r.status, 200);
+  }
+  const ipLimited = await fetch(`${base}/auth/password-reset/request`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.77' },
+    body: JSON.stringify({ email: 'other99@example.com' }),
+  });
+  assert.equal(ipLimited.status, 429);
+});
+
+test('password reset token is single-use, expires, and revokes sessions, access tokens, and API keys on success', async (t) => {
+  const { base, sent, advance } = await startServer(t, {
+    enableAuth: true,
+    requireApiKey: true,
+    baseUrl: 'https://dotpost.example.com',
+    systemSmtp: { user: 'system@dotpost.example.com', pass: 'abcdefghijklmnop' },
+  });
+
+  // 1. Sign up & create an API key
+  const signupRes = await fetch(`${base}/auth/signup`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: 'bob@example.com', password: 'InitialPassword123!' }),
+  });
+  assert.equal(signupRes.status, 201);
+  const oldCookies = (signupRes.headers.getSetCookie?.() || []).map((c) => c.split(';')[0]).join('; ');
+  const { accessToken: oldAccessToken } = await signupRes.json();
+
+  const keyRes = await fetch(`${base}/api/keys`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Bearer ${oldAccessToken}` },
+    body: JSON.stringify({ name: 'prod-key' }),
+  });
+  assert.equal(keyRes.status, 201);
+  const { apiKey: oldApiKey } = await keyRes.json();
+
+  // Confirm old JWT and API key work before reset
+  assert.equal(
+    (await fetch(`${base}/auth/me`, { headers: { authorization: `Bearer ${oldAccessToken}` } })).status,
+    200,
+  );
+  assert.equal(
+    (await fetch(`${base}/api/dashboard/logs`, { headers: { 'x-api-key': oldApiKey } })).status,
+    200,
+  );
+
+  // 2. Request a reset token, let it expire -> confirm must reject
+  await fetch(`${base}/auth/password-reset/request`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: 'bob@example.com' }),
+  });
+  const expiredToken = sent.at(-1).text.match(/reset_token=([A-Za-z0-9_-]+)/)?.[1];
+  assert.ok(expiredToken, 'reset email should contain reset_token');
+
+  advance(31 * 60 * 1000);
+  const expiredRes = await fetch(`${base}/auth/password-reset/confirm`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ token: expiredToken, password: 'NewStrongPassword123!' }),
+  });
+  assert.equal(expiredRes.status, 400);
+
+  // 3. Request a fresh token and verify weak password does not burn it
+  await fetch(`${base}/auth/password-reset/request`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: 'bob@example.com' }),
+  });
+  const freshToken = sent.at(-1).text.match(/reset_token=([A-Za-z0-9_-]+)/)?.[1];
+  assert.ok(freshToken);
+
+  const weakRes = await fetch(`${base}/auth/password-reset/confirm`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ token: freshToken, password: 'short' }),
+  });
+  assert.equal(weakRes.status, 400);
+
+  // 4. Confirm with valid new password -> 200
+  const okRes = await fetch(`${base}/auth/password-reset/confirm`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ token: freshToken, password: 'BrandNewPassword456!' }),
+  });
+  assert.equal(okRes.status, 200);
+
+  // 5. Reusing the same token must fail (single-use)
+  const replayRes = await fetch(`${base}/auth/password-reset/confirm`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ token: freshToken, password: 'AnotherPassword789!' }),
+  });
+  assert.equal(replayRes.status, 400);
+
+  // 6. Previously issued access token (Bearer and Cookie) must be rejected immediately
+  assert.equal(
+    (await fetch(`${base}/auth/me`, { headers: { authorization: `Bearer ${oldAccessToken}` } })).status,
+    401,
+  );
+  assert.equal(
+    (await fetch(`${base}/auth/me`, { headers: { cookie: oldCookies } })).status,
+    401,
+  );
+
+  // 7. Previously issued refresh session must be revoked
+  const refreshRes = await fetch(`${base}/auth/refresh`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', cookie: oldCookies },
+    body: JSON.stringify({}),
+  });
+  assert.equal(refreshRes.status, 401);
+
+  // 8. Previously issued API key must be revoked
+  const apiKeyCheck = await fetch(`${base}/api/dashboard/logs`, {
+    headers: { 'x-api-key': oldApiKey },
+  });
+  assert.equal(apiKeyCheck.status, 401);
+
+  // 9. Old password fails, new password succeeds and issues a working access token
+  const oldLogin = await fetch(`${base}/auth/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: 'bob@example.com', password: 'InitialPassword123!' }),
+  });
+  assert.equal(oldLogin.status, 401);
+
+  const newLogin = await fetch(`${base}/auth/login`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: 'bob@example.com', password: 'BrandNewPassword456!' }),
+  });
+  assert.equal(newLogin.status, 200);
+  const { accessToken: newAccessToken } = await newLogin.json();
+  assert.equal(
+    (await fetch(`${base}/auth/me`, { headers: { authorization: `Bearer ${newAccessToken}` } })).status,
+    200,
+  );
+});

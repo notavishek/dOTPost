@@ -59,14 +59,15 @@ Create an [Upstash Redis](https://upstash.com/) database (via Upstash directly o
 ### 2. Provision PostgreSQL *(Supabase, Neon, or Vercel Postgres)*
 Create a PostgreSQL database and copy `DATABASE_URL` (dOTPost also auto-detects Supabase's injected `POSTGRES_URL` / `POSTGRES_PRISMA_URL` and configures TLS automatically).
 
-Run both SQL migrations in your SQL editor or via `psql`:
+Run all SQL migrations in your SQL editor or via `psql`:
 
 ```bash
 psql "$DATABASE_URL" -f docs/migrations/001_init.sql
 psql "$DATABASE_URL" -f docs/migrations/002_phase5_security.sql
+psql "$DATABASE_URL" -f docs/migrations/003_password_reset_and_token_revocation.sql
 ```
 
-> **Supabase tip:** Enable **Row Level Security (RLS)** on all 6 tables (`users`, `sessions`, `sender_configs`, `api_keys`, `otp_logs`, `audit_logs`) — dOTPost connects with the privileged server-side Postgres connection string, so enabling RLS blocks any accidental direct public PostgREST access.
+> **Supabase tip:** Enable **Row Level Security (RLS)** on all 7 tables (`users`, `sessions`, `sender_configs`, `api_keys`, `password_reset_tokens`, `otp_logs`, `audit_logs`) — dOTPost connects with the privileged server-side Postgres connection string, so enabling RLS blocks any accidental direct public PostgREST access.
 
 ### 3. Generate 3 Distinct 64-Char Hex Secrets
 

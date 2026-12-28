@@ -38,6 +38,7 @@ import {
 
 export { isPersonalGmail };
 export const OTP_TTL_MS = 5 * 60 * 1000; // 5 minutes
+export const PASSWORD_RESET_TTL_MS = 30 * 60 * 1000; // 30 minutes
 export const MAX_ATTEMPTS = 5; // max verification attempts per challenge
 export const DEFAULT_LOCKOUT = { windowMs: 24 * 60 * 60 * 1000, maxFailures: 15 };
 export const DEFAULT_PERSONAL_GMAIL_DAILY_LIMIT = 25;
@@ -77,6 +78,8 @@ export function normalizeEmailForLimit(address) {
 
 const LOCKOUT_ERROR = 'Too many failed attempts for this email. Try again later.';
 const GENERIC_VERIFY_ERROR = 'Invalid or expired OTP';
+const PASSWORD_RESET_REQUEST_MSG =
+  'If an account exists for that email, a password reset link has been sent.';
 const SAMPLE_CODE = '482917';
 const DASHBOARD_COOKIE = 'otp_dash';
 const DASHBOARD_SESSION_MS = 24 * 60 * 60 * 1000;
@@ -1196,6 +1199,128 @@ export function createApp({
         email_verified: Boolean(user.emailVerified),
         created_at: user.createdAt,
       },
+    });
+  });
+
+  // Password reset via SYSTEM_SMTP_* only (hashed, expiring, single-use tokens).
+  app.post('/auth/password-reset/request', requireAuthEnabled, authIpLimiter, async (req, res) => {
+    const smtpUser = systemSmtp?.user;
+    const smtpPass = systemSmtp?.pass;
+    if (!smtpUser || !smtpPass) {
+      return res.status(503).json({
+        error:
+          'Password reset is unavailable because system email is not configured. Set SYSTEM_SMTP_USER and SYSTEM_SMTP_PASS.',
+        code: 'SYSTEM_SMTP_NOT_CONFIGURED',
+      });
+    }
+
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    if (!email || email.length > 254 || !EMAIL_RE.test(email)) {
+      return res.status(400).json({ error: 'A valid email address is required' });
+    }
+
+    const normEmail = normalizeEmailForLimit(email);
+    const emailLimit = await store.checkRateLimit(`rl:pwreset:email:${normEmail}`, authLimit);
+    if (!emailLimit.allowed) {
+      if (emailLimit.retryAfterSec) res.set('Retry-After', String(emailLimit.retryAfterSec));
+      return res.status(429).json({
+        error: 'Too many password reset requests for this email. Try again later.',
+      });
+    }
+
+    const user = await store.getUserByEmail(email);
+    if (user && user.status !== 'suspended') {
+      const rawToken = crypto.randomBytes(32).toString('base64url');
+      const tokenHash = sha256Hex(rawToken);
+      const createdAt = now();
+      await store.createPasswordResetToken({
+        id: crypto.randomUUID(),
+        userId: user.id,
+        tokenHash,
+        expiresAt: createdAt + PASSWORD_RESET_TTL_MS,
+        createdAt,
+      });
+
+      const resetUrl = `${resolveBaseUrl(req)}/login?reset_token=${encodeURIComponent(rawToken)}`;
+      const transporter = createTransport({
+        host: 'smtp.gmail.com',
+        port: 587,
+        secure: false,
+        family: 4,
+        auth: { user: smtpUser, pass: smtpPass },
+      });
+      try {
+        await transporter.sendMail({
+          from: { name: 'dOTPost', address: smtpUser },
+          to: user.email,
+          subject: 'Reset your dOTPost password',
+          text: [
+            'We received a request to reset your dOTPost password.',
+            '',
+            `Open this single-use link within 30 minutes: ${resetUrl}`,
+            '',
+            'If you did not request a password reset, you can safely ignore this email.',
+          ].join('\n'),
+          html:
+            `<div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:520px;margin:0 auto;padding:24px;color:#0f172a;">` +
+            `<h2 style="margin:0 0 12px;font-size:20px;">Reset your dOTPost password</h2>` +
+            `<p style="margin:0 0 16px;line-height:1.5;color:#334155;">We received a request to reset your password. This single-use link expires in 30 minutes.</p>` +
+            `<p style="margin:0 0 18px;"><a href="${resetUrl}" style="display:inline-block;padding:10px 16px;background:#0f172a;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:600;">Reset password</a></p>` +
+            `<p style="margin:0;font-size:13px;color:#64748b;">If you did not request this, you can safely ignore this email.</p>` +
+            `</div>`,
+        });
+        await writeAudit(req, 'auth.password_reset_requested', user.id, { email: user.email });
+      } catch (err) {
+        console.error(`Failed to send password reset email: ${err.message}`);
+      } finally {
+        transporter.close?.();
+      }
+    }
+
+    return res.json({ ok: true, message: PASSWORD_RESET_REQUEST_MSG });
+  });
+
+  app.post('/auth/password-reset/confirm', requireAuthEnabled, authIpLimiter, async (req, res) => {
+    const rawToken = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
+    const password = typeof req.body?.password === 'string' ? req.body.password : '';
+
+    if (!rawToken || rawToken.length < 16 || rawToken.length > 256) {
+      return res.status(400).json({
+        error: 'Invalid or expired password reset token',
+        code: 'INVALID_RESET_TOKEN',
+      });
+    }
+    const passErr = validatePasswordStrength(password);
+    if (passErr) return res.status(400).json({ error: passErr });
+
+    const consumed = await store.consumePasswordResetToken(sha256Hex(rawToken), now());
+    if (!consumed) {
+      return res.status(400).json({
+        error: 'Invalid or expired password reset token',
+        code: 'INVALID_RESET_TOKEN',
+      });
+    }
+
+    const user = await store.getUserById(consumed.userId);
+    if (!user || user.status === 'suspended') {
+      return res.status(400).json({
+        error: 'Invalid or expired password reset token',
+        code: 'INVALID_RESET_TOKEN',
+      });
+    }
+
+    const passwordHash = await hashPassword(password);
+    const at = now();
+    await store.updateUserPassword(user.id, passwordHash, at);
+    await store.revokeAllUserSessions(user.id, at);
+    await store.deleteAllUserApiKeys(user.id);
+
+    res.setHeader('Set-Cookie', clearAuthCookies(req));
+    await writeAudit(req, 'auth.password_reset_completed', user.id, { email: user.email });
+
+    return res.json({
+      ok: true,
+      message: 'Password updated. All previous sessions and API keys have been revoked.',
     });
   });
 
