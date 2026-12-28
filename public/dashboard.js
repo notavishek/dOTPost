@@ -433,6 +433,7 @@ async function loadMessages({ showSkeleton = false } = {}) {
     tdDate.dataset.label = 'Date';
     tdDate.className = 'cell-email';
     tdDate.textContent = formatTimestamp(row.createdAt);
+    tdDate.title = tdDate.textContent;
 
     const tdSubj = document.createElement('td');
     tdSubj.dataset.label = 'Subject';
