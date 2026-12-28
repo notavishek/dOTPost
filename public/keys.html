@@ -70,10 +70,25 @@
           <div class="card saas-box">
             <h2>Saved sender emails</h2>
             <p class="muted small">App passwords are encrypted with AES-256-GCM and never displayed again.</p>
-            <form id="addSenderForm" class="inline-form">
-              <input id="newSenderEmail" type="email" required placeholder="no-reply@yourdomain.com" aria-label="Sender email" />
-              <input id="newSenderPass" type="password" required placeholder="16-letter App Password" autocomplete="new-password" aria-label="Google App Password" />
-              <button type="submit" class="primary small-btn">Save sender</button>
+            <form id="addSenderForm" class="sender-add-form">
+              <div class="inline-form">
+                <input id="newSenderEmail" type="email" required placeholder="no-reply@yourdomain.com" aria-label="Sender email" />
+                <input id="newSenderPass" type="password" required placeholder="16-letter App Password" autocomplete="new-password" aria-label="Google App Password" />
+                <button type="submit" class="primary small-btn" id="saveSenderBtn">Save sender</button>
+              </div>
+              <div id="personalGmailConsentBox" class="risk-consent-box" role="region" aria-live="polite" hidden>
+                <strong class="risk-consent-title" id="personalGmailWarningTitle">Warning: Personal @gmail.com carries account risk</strong>
+                <p class="risk-consent-intro" id="personalGmailWarningIntro"></p>
+                <ul class="risk-consent-list">
+                  <li><strong>12–24 hour SMTP lockouts (<code>550 5.4.5</code>):</strong> Google can block outgoing mail well below any daily cap due to burst speed, cloud IPs, new account age, or invalid recipient bounces.</li>
+                  <li><strong>Security challenges or account flagging:</strong> Automated one-way verification codes sent from a free personal Gmail can trigger Google security alerts, verification challenges, or account suspension.</li>
+                  <li><strong>Higher spam-folder risk:</strong> Personal <code>@gmail.com</code> addresses cannot configure custom-domain SPF, DKIM, or DMARC records.</li>
+                </ul>
+                <label class="risk-consent-check" id="personalGmailAgreeLabel" for="personalGmailAgree">
+                  <input type="checkbox" id="personalGmailAgree" />
+                  <span>I understand these consequences and agree that even if sending fails or stops under the daily cap, <strong>dOTPost</strong> is not responsible if my Google/Gmail account gets throttled, locked, flagged, or suspended.</span>
+                </label>
+              </div>
             </form>
             <p id="senderFormMsg" class="field-error" role="alert"></p>
             <details class="help">

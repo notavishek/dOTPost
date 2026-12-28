@@ -55,7 +55,19 @@
             <button type="button" class="secondary small-btn add-sender-btn" id="addSenderBtn">Add sender email</button>
 
             <div id="gmailCaution" class="banner warn">
-              <strong>Use Google Workspace for production:</strong> Personal <code>@gmail.com</code> accounts face ~100/day external SMTP limits (500/day web ceiling) and 12–24 hour lockouts (<code>550 5.4.5</code>) when exceeded.
+              <strong>Use Google Workspace for production:</strong> Personal <code>@gmail.com</code> accounts can be throttled, locked for 12–24 hours (<code>550 5.4.5</code>), or flagged by Google even at low volumes due to burst speed, cloud IPs, or bounces.
+            </div>
+            <div id="studioPersonalConsentBox" class="risk-consent-box" role="region" aria-live="polite" hidden>
+              <strong class="risk-consent-title">Consequences of using a personal @gmail.com sender</strong>
+              <ul class="risk-consent-list">
+                <li><strong>12–24 hour SMTP lockouts (<code>550 5.4.5</code>):</strong> Staying under any daily cap does <strong>not</strong> guarantee Google will not throttle or lock your mailbox on bursts, new accounts, cloud IPs, or recipient bounces.</li>
+                <li><strong>Account flagging or suspension:</strong> Automated one-way verification emails from a consumer Gmail can trigger security challenges or suspension.</li>
+                <li><strong>No custom-domain authentication:</strong> Personal <code>@gmail.com</code> accounts cannot configure custom SPF, DKIM, or DMARC records.</li>
+              </ul>
+              <label class="risk-consent-check" id="studioPersonalAgreeLabel" for="studioPersonalAgree">
+                <input type="checkbox" id="studioPersonalAgree" />
+                <span>I understand these consequences and agree that even if sending fails or stops under the daily cap, <strong>dOTPost</strong> is not responsible if my Google/Gmail account gets throttled, locked, flagged, or suspended.</span>
+              </label>
             </div>
 
             <label for="apiKeyInput">API key <span class="muted small">(optional — required for hosted account logs)</span></label>

@@ -1,7 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { assertProductionEnv, createApp, normalizeEmailForLimit } from '../src/app.js';
+import {
+  DEFAULT_PERSONAL_GMAIL_DAILY_LIMIT,
+  assertProductionEnv,
+  createApp,
+  normalizeEmailForLimit,
+} from '../src/app.js';
 import {
   decryptSecret,
   encryptSecret,
@@ -973,4 +978,79 @@ test('GitHub OAuth flow validates state, selects verified primary email, and iss
   const me = await meRes.json();
   assert.equal(me.user.email, 'dev@github-corp.io');
   assert.equal(me.user.email_verified, true);
+});
+
+test('personal @gmail.com default daily limit is extra cautious (25) and saving requires explicit risk consent', async (t) => {
+  assert.equal(DEFAULT_PERSONAL_GMAIL_DAILY_LIMIT, 25);
+
+  const { createMemoryStore } = await import('../src/store.js');
+  const store = createMemoryStore();
+  const { base } = await startServer(t, {
+    store,
+    enableAuth: true,
+    requireBusinessGmail: false,
+    personalGmailDailyLimit: 25,
+  });
+
+  const signup = await fetch(`${base}/auth/signup`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: 'owner@company.com', password: 'StrongPassword123!' }),
+  });
+  const cookie = extractCookies(signup);
+
+  // Dashboard status exposes live personal Gmail policy for /keys UI
+  const statusRes = await fetch(`${base}/api/dashboard/status`, { headers: { cookie } });
+  assert.equal(statusRes.status, 200);
+  const statusData = await statusRes.json();
+  assert.deepEqual(statusData.policy, {
+    requireBusinessGmail: false,
+    personalGmailDailyLimit: 25,
+  });
+
+  // Saving a personal @gmail.com sender without explicit consent is rejected
+  const rejected = await fetch(`${base}/api/senders`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', cookie },
+    body: JSON.stringify({ email: 'personal.demo@gmail.com', smtp_pass: SMTP_PASS }),
+  });
+  assert.equal(rejected.status, 400);
+  const rejectedBody = await rejected.json();
+  assert.equal(rejectedBody.code, 'PERSONAL_GMAIL_CONSENT_REQUIRED');
+
+  // Explicit false is also rejected
+  const rejectedFalse = await fetch(`${base}/api/senders`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', cookie },
+    body: JSON.stringify({
+      email: 'personal.demo@gmail.com',
+      smtp_pass: SMTP_PASS,
+      acknowledge_personal_gmail_risk: false,
+    }),
+  });
+  assert.equal(rejectedFalse.status, 400);
+  assert.equal((await rejectedFalse.json()).code, 'PERSONAL_GMAIL_CONSENT_REQUIRED');
+
+  // Explicit true succeeds and records consent in audit log
+  const accepted = await fetch(`${base}/api/senders`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', cookie },
+    body: JSON.stringify({
+      email: 'personal.demo@gmail.com',
+      smtp_pass: SMTP_PASS,
+      acknowledge_personal_gmail_risk: true,
+    }),
+  });
+  assert.equal(accepted.status, 201);
+  const audits = await store.listAuditLogs(null);
+  const upsertAudit = audits.find((a) => a.action === 'sender.upsert');
+  assert.equal(upsertAudit?.metadata?.personalGmailRiskAcknowledged, true);
+
+  // Business domains do not require the personal Gmail risk checkbox
+  const biz = await fetch(`${base}/api/senders`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', cookie },
+    body: JSON.stringify({ email: 'no-reply@company.com', smtp_pass: SMTP_PASS }),
+  });
+  assert.equal(biz.status, 201);
 });

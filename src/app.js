@@ -40,7 +40,7 @@ export { isPersonalGmail };
 export const OTP_TTL_MS = 5 * 60 * 1000; // 5 minutes
 export const MAX_ATTEMPTS = 5; // max verification attempts per challenge
 export const DEFAULT_LOCKOUT = { windowMs: 24 * 60 * 60 * 1000, maxFailures: 15 };
-export const DEFAULT_PERSONAL_GMAIL_DAILY_LIMIT = 80;
+export const DEFAULT_PERSONAL_GMAIL_DAILY_LIMIT = 25;
 export const DEFAULT_RECIPIENT_SEND_LIMIT = { windowMs: 15 * 60 * 1000, limit: 10 };
 export const DEFAULT_GLOBAL_DAILY_LIMIT = { windowMs: 24 * 60 * 60 * 1000, limit: 1000 };
 export const DEFAULT_ACCOUNT_QUOTAS = {
@@ -634,7 +634,7 @@ export function createApp({
       if (!daily.allowed) {
         if (daily.retryAfterSec) res.set('Retry-After', String(daily.retryAfterSec));
         return res.status(429).json({
-          error: `Personal @gmail.com daily safety limit reached (${personalGmailDailyLimit}/24h) to stay safely under Google's ~100/day external SMTP cap and avoid 12–24h lockouts (550 5.4.5). Use Google Workspace for higher volume.`,
+          error: `Personal @gmail.com daily safety limit reached (${personalGmailDailyLimit}/24h). Google can still throttle, lock (550 5.4.5), or flag consumer Gmail accounts below this cap due to burst speed, cloud IPs, or bounces. Use Google Workspace for production.`,
           code: 'PERSONAL_GMAIL_LIMIT',
         });
       }
@@ -1147,6 +1147,14 @@ export function createApp({
         code: 'BUSINESS_GMAIL_REQUIRED',
       });
     }
+    const personalGmail = isPersonalGmail(email);
+    if (personalGmail && req.body?.acknowledge_personal_gmail_risk !== true) {
+      return res.status(400).json({
+        error:
+          'You must acknowledge the personal @gmail.com consequences and agree that dOTPost is not responsible if Google throttles, locks, flags, or suspends your account.',
+        code: 'PERSONAL_GMAIL_CONSENT_REQUIRED',
+      });
+    }
     if (!APP_PASSWORD_RE.test(smtpPass)) {
       return res.status(400).json({
         error: 'smtp_pass must be a 16-letter Google App Password (spaces are fine).',
@@ -1172,7 +1180,10 @@ export function createApp({
       verifiedAt: null,
       createdAt: now(),
     });
-    await writeAudit(req, 'sender.upsert', req.user.id, { email: saved.email });
+    await writeAudit(req, 'sender.upsert', req.user.id, {
+      email: saved.email,
+      personalGmailRiskAcknowledged: personalGmail,
+    });
     res.status(201).json({
       sender: {
         id: saved.id,
@@ -1411,6 +1422,10 @@ export function createApp({
       adminPasswordEnabled: Boolean(dashboardPassDigest),
       requiresAuth,
       authenticated,
+      policy: {
+        requireBusinessGmail,
+        personalGmailDailyLimit,
+      },
       user: user ? { id: user.id, email: user.email, email_verified: user.emailVerified } : null,
     });
   });

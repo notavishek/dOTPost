@@ -1,9 +1,11 @@
 // dOTPost — Dedicated Senders & API Keys page (/keys).
 
 const $ = (id) => document.getElementById(id);
+const PERSONAL_GMAIL_RE = /@(gmail\.com|googlemail\.com)$/i;
 
 const state = {
   user: null,
+  policy: { requireBusinessGmail: false, personalGmailDailyLimit: 25 },
   pendingTestChallenge: null,
 };
 
@@ -150,13 +152,82 @@ $('logoutBtn')?.addEventListener('click', async () => {
   window.location.replace('/login');
 });
 
+function updatePersonalGmailConsentUI() {
+  const email = ($('newSenderEmail')?.value || '').trim();
+  const isPersonal = PERSONAL_GMAIL_RE.test(email);
+  const box = $('personalGmailConsentBox');
+  const title = $('personalGmailWarningTitle');
+  const intro = $('personalGmailWarningIntro');
+  const agreeLabel = $('personalGmailAgreeLabel');
+  const agreeCheck = $('personalGmailAgree');
+  const saveBtn = $('saveSenderBtn');
+  if (!box || !saveBtn) return;
+
+  if (!isPersonal) {
+    box.hidden = true;
+    if (agreeCheck) agreeCheck.checked = false;
+    saveBtn.disabled = false;
+    return;
+  }
+
+  box.hidden = false;
+  if (state.policy.requireBusinessGmail) {
+    if (title) title.textContent = 'Personal @gmail.com is disabled on this server';
+    if (intro) {
+      intro.textContent =
+        'This deployment enforces REQUIRE_BUSINESS_GMAIL=true because personal @gmail.com accounts face strict anti-automation limits. Use a Google Workspace address on your own domain instead.';
+    }
+    if (agreeLabel) agreeLabel.hidden = true;
+    if (agreeCheck) agreeCheck.checked = false;
+    saveBtn.disabled = true;
+    return;
+  }
+
+  const cap = state.policy.personalGmailDailyLimit;
+  if (title) title.textContent = 'Warning: Personal @gmail.com carries account risk';
+  if (intro) {
+    intro.textContent =
+      cap > 0
+        ? `This server applies a strict ${cap} emails/24h safety cap per personal Gmail, but staying under ${cap}/day does NOT guarantee Google will not flag your account:`
+        : 'Google does not publish exact anti-abuse thresholds for consumer @gmail.com accounts. Before continuing, review the risks:';
+  }
+  if (agreeLabel) agreeLabel.hidden = false;
+  saveBtn.disabled = !Boolean(agreeCheck?.checked);
+}
+
+$('newSenderEmail')?.addEventListener('input', () => {
+  $('senderFormMsg').textContent = '';
+  updatePersonalGmailConsentUI();
+});
+
+$('personalGmailAgree')?.addEventListener('change', () => {
+  $('senderFormMsg').textContent = '';
+  updatePersonalGmailConsentUI();
+});
+
 $('addSenderForm')?.addEventListener('submit', async (e) => {
   e.preventDefault();
   $('senderFormMsg').textContent = '';
-  const res = await fetchJson('/api/senders', {
-    email: $('newSenderEmail').value.trim(),
+  const email = $('newSenderEmail').value.trim();
+  const isPersonal = PERSONAL_GMAIL_RE.test(email);
+  if (isPersonal && state.policy.requireBusinessGmail) {
+    $('senderFormMsg').textContent =
+      'Personal @gmail.com addresses are disabled on this server. Use a Google Workspace business domain.';
+    return;
+  }
+  if (isPersonal && !$('personalGmailAgree')?.checked) {
+    $('senderFormMsg').textContent =
+      'You must check the acknowledgment box confirming you accept the personal @gmail.com risks before saving.';
+    return;
+  }
+  const payload = {
+    email,
     smtp_pass: $('newSenderPass').value,
-  });
+  };
+  if (isPersonal) {
+    payload.acknowledge_personal_gmail_risk = true;
+  }
+  const res = await fetchJson('/api/senders', payload);
   if (!res.ok) {
     $('senderFormMsg').textContent =
       res.data.error || 'Could not save sender. Verify the address and 16-letter App Password.';
@@ -164,6 +235,8 @@ $('addSenderForm')?.addEventListener('submit', async (e) => {
   }
   $('newSenderEmail').value = '';
   $('newSenderPass').value = '';
+  if ($('personalGmailAgree')) $('personalGmailAgree').checked = false;
+  updatePersonalGmailConsentUI();
   await loadResources();
 });
 
@@ -292,8 +365,12 @@ $('quickVerifyForm')?.addEventListener('submit', async (e) => {
     return;
   }
   state.user = res.data.user;
+  if (res.data.policy) {
+    state.policy = res.data.policy;
+  }
   $('navModePill').textContent = state.user.email;
   $('logoutBtn').hidden = false;
   $('keysShell').hidden = false;
+  updatePersonalGmailConsentUI();
   await loadResources();
 })();

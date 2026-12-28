@@ -47,7 +47,7 @@ A free, open-source **Email OTP (One-Time Password) verification microservice** 
 
 ### Google Workspace Required for Production
 
-Personal `@gmail.com` mailboxes have a 500/day web ceiling and stricter external SMTP throttling (~100/day, triggering 12–24h `550 5.4.5` lockouts) with no custom-domain authentication. In production (`VERCEL=1` or `NODE_ENV=production`), `REQUIRE_BUSINESS_GMAIL` defaults to **`true`** and `PERSONAL_GMAIL_DAILY_LIMIT` defaults to **`0`** (hard block).
+Personal `@gmail.com` mailboxes have a 500/day web ceiling and much stricter external SMTP throttling (~100/day max, with 12–24h `550 5.4.5` lockouts, security challenges, or account flagging possible even well below any daily cap due to burst speed, cloud IPs, new account age, or recipient bounces) and no custom-domain authentication. In production (`VERCEL=1` or `NODE_ENV=production`), `REQUIRE_BUSINESS_GMAIL` defaults to **`true`** and `PERSONAL_GMAIL_DAILY_LIMIT` defaults to **`0`** (hard block). In local/dev mode the default daily cap is **`25`**, and saving a personal `@gmail.com` sender via `/keys` or `POST /api/senders` requires explicit acknowledgment (`acknowledge_personal_gmail_risk: true`) that `dOTPost` is not responsible if Google throttles, locks, flags, or suspends the account.
 
 ### Required DNS Records for Your Sender Domain
 

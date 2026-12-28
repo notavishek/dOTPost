@@ -21,7 +21,7 @@ const state = {
   defaultCustomHtml: '',
   selectedTemplateId: 'minimal-light',
   mode: 'preset', // 'preset' | 'custom'
-  policy: { requireBusinessGmail: false, personalGmailDailyLimit: 80 },
+  policy: { requireBusinessGmail: false, personalGmailDailyLimit: 25 },
   signedInUser: null,
   lang: 'node',
   senders: [{ id: 1, key: 'default', email: '' }],
@@ -218,9 +218,13 @@ function renderSenders() {
   });
 }
 
-// ---------- Business Gmail caution ----------
+// ---------- Business Gmail caution & mandatory personal Gmail risk consent ----------
 function updateGmailCaution() {
   const el = $('gmailCaution');
+  const consentBox = $('studioPersonalConsentBox');
+  const agreeLabel = $('studioPersonalAgreeLabel');
+  const agreeCheck = $('studioPersonalAgree');
+  const copyBtn = $('copySnippet');
   const emails = state.senders.map((s) => s.email.trim()).filter(Boolean);
   const personalEmails = emails.filter((e) => PERSONAL_GMAIL_RE.test(e));
   const validBizEmails = emails.filter((e) => EMAIL_BASIC_RE.test(e) && !PERSONAL_GMAIL_RE.test(e));
@@ -231,16 +235,27 @@ function updateGmailCaution() {
       el.className = 'banner err';
       el.innerHTML =
         '<strong>Personal @gmail.com is blocked on this server:</strong> This deployment enforces <code>REQUIRE_BUSINESS_GMAIL=true</code>. Use a Google Workspace address on your own domain (for example, <code>no-reply@yourdomain.com</code>).';
+      if (consentBox) consentBox.hidden = false;
+      if (agreeLabel) agreeLabel.hidden = true;
+      if (agreeCheck) agreeCheck.checked = false;
+      if (copyBtn) copyBtn.disabled = false;
     } else {
       const capNote =
         personalGmailDailyLimit > 0
-          ? ` This server applies an ${personalGmailDailyLimit} emails/24h safety cap per personal account.`
+          ? ` This server applies a strict ${personalGmailDailyLimit} emails/24h safety cap, but Google can still flag or lock your account below that number.`
           : '';
       el.className = 'banner err';
-      el.innerHTML = `<strong>Personal Gmail detected:</strong> Personal <code>@gmail.com</code> accounts face stricter external SMTP limits (~100/day, 500/day web ceiling) and 12–24 hour lockouts (<code>550 5.4.5</code>) when exceeded.${capNote} Use Google Workspace on a custom domain for production.`;
+      el.innerHTML = `<strong>Personal Gmail detected:</strong> Personal <code>@gmail.com</code> accounts face strict anti-automation limits and 12–24 hour lockouts (<code>550 5.4.5</code>).${capNote} Review the risks and check the box below to copy integration code.`;
+      if (consentBox) consentBox.hidden = false;
+      if (agreeLabel) agreeLabel.hidden = false;
+      if (copyBtn) copyBtn.disabled = !Boolean(agreeCheck?.checked);
     }
     return;
   }
+
+  if (consentBox) consentBox.hidden = true;
+  if (agreeCheck) agreeCheck.checked = false;
+  if (copyBtn) copyBtn.disabled = false;
 
   if (validBizEmails.length > 0) {
     el.className = 'banner ok';
@@ -252,10 +267,10 @@ function updateGmailCaution() {
   const policyNote = requireBusinessGmail
     ? ' This server requires a Google Workspace business domain.'
     : personalGmailDailyLimit > 0
-      ? ` Personal <code>@gmail.com</code> senders are capped at ${personalGmailDailyLimit}/24h on this server.`
+      ? ` Personal <code>@gmail.com</code> senders are capped at ${personalGmailDailyLimit}/24h on this server (Google can still flag lower volumes).`
       : '';
   el.className = 'banner warn';
-  el.innerHTML = `<strong>Use Google Workspace for production:</strong> Personal <code>@gmail.com</code> accounts are limited to roughly 100 recipients/day over external SMTP (500/day web ceiling) and face 12–24 hour lockouts (<code>550 5.4.5</code>) on bursts.${policyNote}`;
+  el.innerHTML = `<strong>Use Google Workspace for production:</strong> Personal <code>@gmail.com</code> accounts can be throttled, locked for 12–24 hours (<code>550 5.4.5</code>), or flagged by Google even at low volumes.${policyNote}`;
 }
 
 // ---------- #3 Visual Mini-Thumbnail Template Gallery + Keyboard Browsing ----------
@@ -729,7 +744,19 @@ $('loadStarterHtml').addEventListener('click', () => {
   renderConnect();
 });
 
-$('copySnippet').addEventListener('click', (e) => copyText(snippet(state.lang), e.currentTarget));
+$('studioPersonalAgree')?.addEventListener('change', updateGmailCaution);
+
+$('copySnippet').addEventListener('click', (e) => {
+  const hasPersonal = state.senders.some((s) => PERSONAL_GMAIL_RE.test(s.email.trim()));
+  if (hasPersonal && !state.policy.requireBusinessGmail && !$('studioPersonalAgree')?.checked) {
+    showStudioError(
+      'Acknowledge the personal @gmail.com risk checkbox before copying integration code for a personal Gmail address.',
+    );
+    return;
+  }
+  showStudioError('');
+  copyText(snippet(state.lang), e.currentTarget);
+});
 
 $('resetTemplate').addEventListener('click', () => {
   for (const f of textFields) $(f).value = state.defaults[f];

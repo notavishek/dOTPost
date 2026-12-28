@@ -400,7 +400,7 @@ $('copyCloneBtn')?.addEventListener('click', async (e) => {
       limitEl.textContent = p.requireBusinessGmail
         ? 'Blocked (Google Workspace required)'
         : p.personalGmailDailyLimit > 0
-          ? `${p.personalGmailDailyLimit} / 24h on this server`
+          ? `${p.personalGmailDailyLimit} / 24h cap (risk waiver required)`
           : 'Uncapped in dev (blocked in prod)';
     }
   }

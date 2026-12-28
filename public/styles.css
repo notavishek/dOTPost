@@ -2265,6 +2265,70 @@ details.help ol {
   padding: 0;
 }
 
+/* Personal Gmail Risk Warning & Mandatory Consent Box */
+.sender-add-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.risk-consent-box {
+  padding: var(--space-4);
+  background: var(--color-error-bg, #fdf3f2);
+  border: 1px solid var(--color-error-border, #f3c4be);
+  border-radius: var(--radius-panel);
+  color: var(--color-ink);
+  font-size: var(--text-14);
+}
+
+.risk-consent-title {
+  display: block;
+  color: var(--color-error);
+  font-size: var(--text-14);
+  font-weight: 700;
+  margin-bottom: var(--space-1);
+}
+
+.risk-consent-intro {
+  margin: 0 0 var(--space-2);
+  color: var(--color-ink);
+  line-height: 1.5;
+}
+
+.risk-consent-list {
+  margin: 0 0 var(--space-3);
+  padding-left: var(--space-5);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--color-ink);
+}
+
+.risk-consent-check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin: 0;
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-error-border, #f3c4be);
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--color-ink);
+  cursor: pointer;
+}
+
+.risk-consent-check input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  min-width: 18px;
+  margin: 2px 0 0;
+  accent-color: var(--color-error);
+  cursor: pointer;
+}
+
 /* Scroll Reveal strictly on / */
 .reveal {
   opacity: 0;
