@@ -690,6 +690,11 @@ document.querySelectorAll('.tab').forEach((tab) =>
     showStudioError(res.data?.error || 'Could not load template defaults from /api/state.');
   }
   if (dashRes.ok) {
+    const canViewLogs = Boolean(
+      dashRes.data.enabled && (!dashRes.data.requiresAuth || dashRes.data.authenticated),
+    );
+    if ($('navLogsLink')) $('navLogsLink').hidden = !canViewLogs;
+    if ($('heroLogsBtn')) $('heroLogsBtn').hidden = !canViewLogs;
     if (dashRes.data.authEnabled && !dashRes.data.user && $('topSignIn')) {
       $('topSignIn').hidden = false;
     }
