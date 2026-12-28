@@ -118,7 +118,18 @@ function showSection(section) {
   $('logoutBtn').hidden = !authed || !state.requiresAuth;
   $('navLogin').hidden = !state.authEnabled || Boolean(state.user);
   $('saasAuthLinks').hidden = !state.authEnabled;
-  $('adminLoginBox').hidden = !state.adminPasswordEnabled;
+  const adminBox = $('adminLoginBox');
+  adminBox.hidden = !state.adminPasswordEnabled;
+  if (state.adminPasswordEnabled) {
+    const standalone = !state.authEnabled;
+    adminBox.classList.toggle('standalone', standalone);
+    adminBox.open = standalone;
+    if ($('loginViewSub')) {
+      $('loginViewSub').textContent = standalone
+        ? 'Enter the DASHBOARD_PASSWORD configured on this self-hosted instance.'
+        : 'Sign in with Google, GitHub, or email to inspect your sender mailboxes, API keys, and delivery traces.';
+    }
+  }
 
   const modePill = $('navModePill');
   if (modePill) {
@@ -1056,7 +1067,7 @@ window.addEventListener('popstate', () => {
   state.requiresAuth = Boolean(res.data.requiresAuth);
   if (state.requiresAuth && !res.data.authenticated) {
     showSection('login');
-    if (state.adminPasswordEnabled) $('dashPass')?.focus();
+    if (state.adminPasswordEnabled && !state.authEnabled) $('dashPass')?.focus();
     return;
   }
   await enterDashboard();

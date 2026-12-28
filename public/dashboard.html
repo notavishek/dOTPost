@@ -56,28 +56,33 @@
 
       <!-- Login state -->
       <section class="card auth-card" id="loginView" hidden>
-        <div class="auth-brand">
+        <div class="auth-head">
           <img src="/logo.png" alt="dOTPost" class="auth-logo" width="132" height="30" />
+          <h1>Sign in to view your logs</h1>
+          <p class="auth-sub" id="loginViewSub">Sign in with Google, GitHub, or email to inspect your sender mailboxes, API keys, and delivery traces.</p>
         </div>
-        <h2>Sign in to message logs</h2>
+
         <div id="saasAuthLinks" class="saas-auth-box" hidden>
-          <p class="muted small">Hosted account? Sign in to view your account's senders, API keys, and message logs.</p>
-          <div class="actions auth-actions">
-            <a href="/login" class="primary btn-link">Sign in with account</a>
-            <a href="/signup" class="secondary btn-link">Create account</a>
+          <div class="actions auth-stack">
+            <a href="/login" class="primary btn-link auth-submit">Sign in</a>
+            <a href="/signup" class="secondary btn-link auth-submit">Create account</a>
           </div>
         </div>
-        <div id="adminLoginBox">
-          <p class="muted small">Self-hosted admin: enter your <code>DASHBOARD_PASSWORD</code> to view logs.</p>
-          <form id="loginForm">
-            <label for="dashPass">Dashboard password</label>
-            <input id="dashPass" type="password" required autocomplete="current-password" placeholder="Enter dashboard password" />
-            <p id="loginError" class="field-error" role="alert"></p>
-            <div class="actions auth-actions">
-              <button type="submit" class="primary" id="loginBtn">Sign in to logs</button>
-            </div>
-          </form>
-        </div>
+
+        <details id="adminLoginBox" class="admin-details" hidden>
+          <summary id="adminLoginSummary">Instance admin sign-in</summary>
+          <div class="admin-details-body">
+            <p class="muted small">For instance owners using a configured <code>DASHBOARD_PASSWORD</code>.</p>
+            <form id="loginForm">
+              <label for="dashPass">Dashboard password</label>
+              <input id="dashPass" type="password" required autocomplete="current-password" placeholder="Enter dashboard password" />
+              <p id="loginError" class="field-error" role="alert"></p>
+              <div class="actions auth-actions">
+                <button type="submit" class="secondary auth-submit" id="loginBtn">Sign in as admin</button>
+              </div>
+            </form>
+          </div>
+        </details>
       </section>
 
       <!-- Authenticated Dashboard Shell -->
