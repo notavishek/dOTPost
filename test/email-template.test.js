@@ -176,3 +176,21 @@ test('loadTemplate uses defaults when the file is missing and rejects bad files'
   await fs.writeFile(file, JSON.stringify({ appName: '' }));
   await assert.rejects(loadTemplate(file), /invalid values/);
 });
+
+test('sanitize-html is upgraded to patched >= 2.19.0 and handles deeply nested HTML safely', async () => {
+  const pkgRaw = await fs.readFile(new URL('../node_modules/sanitize-html/package.json', import.meta.url), 'utf8');
+  const { version } = JSON.parse(pkgRaw);
+  const [maj, min] = version.split('.').map(Number);
+  assert.ok(maj > 2 || (maj === 2 && min >= 19), `Expected sanitize-html >= 2.19.0, got ${version}`);
+
+  const depth = 500;
+  const deepHtml = '<div><span>'.repeat(depth) + '{code}' + '</span></div>'.repeat(depth);
+  const t0 = performance.now();
+  const cleaned = sanitizeCustomHtml(deepHtml);
+  const elapsedMs = performance.now() - t0;
+
+  assert.ok(cleaned.includes('{code}'));
+  assert.ok(elapsedMs < 1000, `Deeply nested HTML sanitization took too long: ${elapsedMs.toFixed(1)}ms`);
+  const openTags = (cleaned.match(/<(?:div|span)>/g) || []).length;
+  assert.ok(openTags <= 22, `Expected nesting capped by nestingLimit, got ${openTags} open tags`);
+});

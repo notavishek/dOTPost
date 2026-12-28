@@ -16,7 +16,7 @@ One codebase deploys cleanly across **Local Node.js**, **Docker / VPS / Cloud Ru
 
 ## Track A — Self-Hosted Open Source
 
-### Option 1: Direct Node.js (>= 20.12)
+### Option 1: Direct Node.js (>= 20.19)
 
 ```bash
 git clone https://github.com/notavishek/dOTPost.git
@@ -113,4 +113,4 @@ Click **Redeploy** on Vercel, then verify:
 - `GET https://yourdomain.com/health` → `{ "status": "ok" }`
 - `GET https://yourdomain.com/auth/providers` → `{ "authEnabled": true, "email": true, "google": true, "github": true }`
 
-> **Important dependency note:** Keep `"sanitize-html": "2.17.5"` exact-pinned in `package.json` for Vercel Node runtime CJS compatibility (`sanitize-html >= 2.19` pulls in pure-ESM `htmlparser2@12`).
+> **Node.js runtime note:** `sanitize-html >= 2.19.0` loads `htmlparser2@12` (pure ESM) via `require(esm)`. Ensure Node.js `>= 20.19` (or `22.x` / `24.x` in **Vercel → Project Settings → Node.js Version**) so both ESM and CJS module loading work cleanly.
