@@ -10,7 +10,7 @@
 
 # Security Architecture
 
-Security is enforced at every layer of **dOTPost** — from cold-start environment validation to atomic Redis Lua verification and strict HTML sanitization. Every control below is covered by automated regression tests in [`test/`](../test/) (**101 passing tests**).
+Security is enforced at every layer of **dOTPost** — from cold-start environment validation to atomic Redis Lua verification and strict HTML sanitization. Every control below is covered by automated regression tests in [`test/`](../test/) (**104 passing tests**).
 
 ---
 

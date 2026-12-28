@@ -169,7 +169,7 @@ Session cookies are set with `HttpOnly; SameSite=Strict; Path=/` (plus `Secure` 
 | `GET /api/dashboard/status` | Optional | Returns `{ enabled, mode, authEnabled, requiresAuth, authenticated, policy, user }`. |
 | `POST /api/dashboard/login` | Public (rate-limited) | `{ "password" }` — Authenticates self-hosted / instance admin using `DASHBOARD_PASSWORD`. |
 | `POST /api/dashboard/logout` | Cookie | Clears admin dashboard session cookie. |
-| `GET /api/dashboard/logs` | User or Admin | Query params: `limit`, `offset`, `status`, `from`, `search`, `tag`. Strictly scoped to `req.user.id` in SaaS mode. |
+| `GET /api/dashboard/logs` | User or Admin | Query params: `limit`, `offset`, `status`, `from`, `search`, `tag`, `days` (`1`–`7`). Strictly scoped to `req.user.id` in SaaS mode. |
 | `GET /api/dashboard/logs/:id` | User or Admin | Full delivery trace events + redacted HTML preview (`••••••`). Returns `404` for other tenants. |
 | `POST /api/admin/users/:id/suspend` | Admin (`DASHBOARD_PASSWORD` cookie or `X-Admin-Password`) | `{ "reason"?: "..." }` — Suspends account, revokes all sessions, immediately blocks API keys & JWTs. |
 | `POST /api/admin/users/:id/unsuspend` | Admin | Re-enables a suspended account. |

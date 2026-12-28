@@ -277,7 +277,7 @@ Set `template_id: "custom"` and pass `custom_html` (max 10,000 chars):
 ## 8. Monitoring Delivery Traces in `/dashboard`
 
 - **Overview Metrics:** Total sent, Verified, Failed, Locked/Expired, and Verification Rate.
-- **Interactive Status Bar & 24h Sparkline:** Click any status segment (`Verified`, `Sent`, `Failed`) to filter the table immediately.
+- **Interactive Status Bar & 24h–7d Activity Sparkline:** Click any status segment (`Verified`, `Sent`, `Failed`) or switch time windows (`24h`, `3d`, `7d`, `All`) to filter both the stats and logs table immediately.
 - **Delivery Trace Drawer:** Click any row to open its chronological delivery journey:
   1. **Requested** — Timestamp when `/otp/send` received the request.
   2. **Accepted by Gmail** — Timestamp when Google's SMTP server accepted the message (with elapsed latency, e.g. `+1.4s`).

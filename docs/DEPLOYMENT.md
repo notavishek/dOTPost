@@ -117,4 +117,4 @@ Click **Redeploy** on Vercel, then verify:
 - `GET https://yourdomain.com/health` → `{ "status": "ok" }`
 - `GET https://yourdomain.com/auth/providers` → `{ "authEnabled": true, "email": true, "google": true, "github": true }`
 
-> **Node.js runtime note:** `sanitize-html >= 2.19.0` loads `htmlparser2@12` (pure ESM) via `require(esm)`. Ensure Node.js `>= 20.19` (or `22.x` / `24.x` in **Vercel → Project Settings → Node.js Version**) so both ESM and CJS module loading work cleanly.
+> **Node.js runtime note:** `sanitize-html >= 2.19.0` depends on pure-ESM `htmlparser2@12`. Ensure Node.js `>= 20.19` (e.g., `22.x`, `24.x`, or `26.x` in **Vercel → Project Settings → Build and Deployment → Node.js Version**). `src/email-template.js` also preloads `htmlparser2` into `require.cache` via ESM so Vercel's bytecode loader runs `sanitize-html@2.19+` without `ERR_REQUIRE_ESM`.
