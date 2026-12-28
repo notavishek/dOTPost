@@ -32,95 +32,39 @@
     </header>
 
     <main class="wrap page-main">
-      <!-- Section 1: Editorial Split Hero + Interactive OTP Sandbox -->
-      <section class="hero-split" aria-labelledby="heroTitle">
+      <!-- Section 1: Clean Informative Hero -->
+      <section class="hero" aria-labelledby="heroTitle">
         <div class="hero-copy">
           <h1 id="heroTitle">Send and verify 6-digit email OTP codes from your own mailbox.</h1>
           <p class="hero-lead">
-            <img src="/logo.png" alt="dOTPost" class="inline-logo" /> is an open-source HTTP microservice for transactional email verification. Deliver from your own Google Workspace domain with atomic Redis verification, live delivery traces, and zero per-message fees.
+            <img src="/logo.png" alt="dOTPost" class="inline-logo" /> is an open-source email verification service. Send login and signup codes directly from your own Gmail or Google Workspace address — built to land in Primary Inbox with zero per-email fees.
           </p>
           <div class="hero-actions">
             <a href="/studio" class="primary btn-link">Open template studio</a>
             <a href="/signup" class="secondary btn-link" id="heroSignupBtn" hidden>Get started</a>
             <a href="/dashboard" class="secondary btn-link" id="heroLogsBtn" hidden>View logs</a>
+            <a href="#sandboxSection" class="ghost btn-link">Try interactive demo</a>
             <a href="https://github.com/notavishek/dOTPost#readme" target="_blank" rel="noopener noreferrer" class="docs-link">Read documentation</a>
           </div>
         </div>
-
-        <div class="playground-card" aria-label="Interactive OTP sandbox">
-          <div class="pg-head">
-            <div>
-              <h2 class="pg-title">Interactive OTP sandbox</h2>
-              <p class="pg-sub" id="pgHint">Click "Send test code" to try the full 6-digit verification lifecycle.</p>
-            </div>
-            <span class="pill" id="pgAttempts">0 / 5 attempts</span>
-          </div>
-
-          <div class="pg-controls">
-            <button type="button" class="primary small-btn" id="pgSendBtn">Send test code</button>
-            <button type="button" class="secondary small-btn" id="pgWrongBtn" disabled>Try wrong code</button>
-            <button type="button" class="ghost small-btn" id="pgAutofillBtn" disabled>Auto-fill code</button>
-          </div>
-
-          <div class="pg-toast" id="pgToast" hidden>
-            <div class="pg-toast-head">
-              <span>Simulated inbox · <img src="/logo.png" alt="dOTPost" class="inline-logo inline-logo-sm" /></span>
-              <span class="pg-timer" id="pgTimer">05:00</span>
-            </div>
-            <div class="pg-toast-body">
-              <span class="pg-code" id="pgCodeDisplay">482917</span>
-              <button type="button" class="link inline-link" id="pgUseCodeBtn">Fill into boxes</button>
-            </div>
-          </div>
-
-          <div class="otp-boxes" id="pgOtpBoxes" aria-label="6-digit verification code input">
-            <input id="pgDigit1" name="pgDigit1" type="text" inputmode="numeric" maxlength="1" disabled class="otp-box" aria-label="Digit 1" />
-            <input id="pgDigit2" name="pgDigit2" type="text" inputmode="numeric" maxlength="1" disabled class="otp-box" aria-label="Digit 2" />
-            <input id="pgDigit3" name="pgDigit3" type="text" inputmode="numeric" maxlength="1" disabled class="otp-box" aria-label="Digit 3" />
-            <span class="otp-sep" aria-hidden="true">-</span>
-            <input id="pgDigit4" name="pgDigit4" type="text" inputmode="numeric" maxlength="1" disabled class="otp-box" aria-label="Digit 4" />
-            <input id="pgDigit5" name="pgDigit5" type="text" inputmode="numeric" maxlength="1" disabled class="otp-box" aria-label="Digit 5" />
-            <input id="pgDigit6" name="pgDigit6" type="text" inputmode="numeric" maxlength="1" disabled class="otp-box" aria-label="Digit 6" />
-          </div>
-
-          <div class="pg-feedback" id="pgFeedback" role="status" hidden></div>
-
-          <ol class="pg-trace" aria-label="Simulated delivery trace">
-            <li class="pg-step" id="pgStep1">
-              <span class="pg-step-num">1</span>
-              <span class="pg-step-label">Requested</span>
-              <span class="pg-step-time" id="pgTime1">—</span>
-            </li>
-            <li class="pg-step" id="pgStep2">
-              <span class="pg-step-num">2</span>
-              <span class="pg-step-label">Accepted by Gmail</span>
-              <span class="pg-step-time" id="pgTime2">—</span>
-            </li>
-            <li class="pg-step" id="pgStep3">
-              <span class="pg-step-num">3</span>
-              <span class="pg-step-label" id="pgStep3Label">Pending verification</span>
-              <span class="pg-step-time" id="pgTime3">—</span>
-            </li>
-          </ol>
-        </div>
       </section>
 
-      <!-- Section 2: Scroll-Scrubbed Informative dOTPost Journey (strictly on /) -->
+      <!-- Section 2: Scroll-Scrubbed Security & Delivery Journey (Strictly on /) -->
       <section class="journey-section" id="journeyTrack" aria-labelledby="journeyTitle">
         <div class="journey-sticky">
           <div class="journey-card">
             <div class="journey-head">
               <div>
-                <div class="journey-kicker" id="jPhaseTag">Step 1 of 4 — Generate &amp; sign</div>
-                <h2 class="journey-title" id="journeyTitle">A 6-digit code is generated and bound with HMAC-SHA256.</h2>
+                <div class="journey-kicker" id="jPhaseTag">Step 1 of 4 — Protecting the code</div>
+                <h2 class="journey-title" id="journeyTitle">Codes are locked before they ever touch storage.</h2>
                 <p class="journey-copy" id="jPhaseCopy">
-                  Plaintext OTPs are never written to Redis, Postgres, or logs. dOTPost binds a salted HMAC-SHA256 digest to a 128-bit challenge_id, sender, recipient, purpose, and 5-minute TTL.
+                  Every 6-digit verification code is tied to a unique request and expires automatically in 5 minutes — never saved in plain text anywhere.
                 </p>
               </div>
               <div class="journey-jumps" role="group" aria-label="Jump to journey step">
                 <button type="button" class="journey-jump active" data-jump="0.06">01</button>
-                <button type="button" class="journey-jump" data-jump="0.36">02</button>
-                <button type="button" class="journey-jump" data-jump="0.68">03</button>
+                <button type="button" class="journey-jump" data-jump="0.34">02</button>
+                <button type="button" class="journey-jump" data-jump="0.66">03</button>
                 <button type="button" class="journey-jump" data-jump="0.96">04</button>
               </div>
             </div>
@@ -129,11 +73,11 @@
               <div class="journey-progress-fill" id="jProgressFill"></div>
             </div>
 
-            <!-- Visual Animated Stage -->
+            <!-- Visual Animated Stage (envelope moves smoothly on EVERY scroll 0% -> 100%) -->
             <div class="journey-stage">
               <div class="journey-top-row">
                 <div class="journey-digits-wrap">
-                  <div class="journey-code-meta" id="jCodeMeta">challenge_id: ch_9k2mN7xPqR4v · TTL 300s</div>
+                  <div class="journey-code-meta" id="jCodeMeta">One-time 6-digit code · Expires in 5 minutes</div>
                   <div class="journey-digits" id="jDigits" aria-hidden="true">
                     <span class="j-digit">4</span>
                     <span class="j-digit">8</span>
@@ -145,15 +89,15 @@
                   </div>
                 </div>
 
-                <div class="journey-stamps" aria-label="Email authentication signals">
-                  <span class="j-stamp" id="jStampSpf">SPF</span>
-                  <span class="j-stamp" id="jStampDkim">DKIM</span>
-                  <span class="j-stamp" id="jStampDmarc">DMARC</span>
-                  <span class="j-stamp" id="jStampPixel">0 Pixels</span>
+                <div class="journey-stamps" aria-label="Security and inbox checks">
+                  <span class="j-stamp" id="jStampSpf">Domain Verified</span>
+                  <span class="j-stamp" id="jStampDkim">Encrypted TLS</span>
+                  <span class="j-stamp" id="jStampDmarc">Anti-Spam Clean</span>
+                  <span class="j-stamp" id="jStampPixel">Single-Use Lock</span>
                 </div>
               </div>
 
-              <!-- SVG Postal Route (Your Domain -> Gmail SMTP 587 -> Primary Inbox, bypassing Spam) -->
+              <!-- SVG Postal Route (Envelope glides smoothly across 0% -> 100% of scroll) -->
               <div class="journey-route-wrap">
                 <svg viewBox="0 0 800 124" class="journey-svg" aria-hidden="true">
                   <path id="jPrimaryPath" d="M 62 62 C 250 62, 330 34, 435 34 C 540 34, 585 34, 636 34" fill="none" stroke="#D5DCE4" stroke-width="2.5" stroke-dasharray="6 6" />
@@ -162,10 +106,10 @@
                   <path d="M 435 34 C 515 34, 560 96, 656 96" fill="none" stroke="#D5DCE4" stroke-width="1.5" stroke-dasharray="4 5" opacity="0.65" />
 
                   <circle cx="62" cy="62" r="8" fill="#FFFFFF" stroke="#1F4FD8" stroke-width="2.5" />
-                  <text x="62" y="94" text-anchor="middle" fill="#5A6475" font-size="12" font-family="IBM Plex Mono, monospace">Your Domain</text>
+                  <text x="62" y="94" text-anchor="middle" fill="#5A6475" font-size="12" font-family="IBM Plex Sans, sans-serif">Your App</text>
 
                   <circle id="jNodeSmtp" cx="435" cy="34" r="8" fill="#FFFFFF" stroke="#B8C2CF" stroke-width="2.5" />
-                  <text x="435" y="14" text-anchor="middle" fill="#5A6475" font-size="12" font-family="IBM Plex Mono, monospace">Gmail SMTP 587 STARTTLS</text>
+                  <text x="435" y="14" text-anchor="middle" fill="#5A6475" font-size="12" font-family="IBM Plex Sans, sans-serif">Security &amp; Mail Check</text>
 
                   <rect id="jBoxPrimary" x="660" y="15" width="128" height="38" rx="6" fill="#FFFFFF" stroke="#B8C2CF" stroke-width="2" />
                   <text x="724" y="38" text-anchor="middle" fill="#14213D" font-size="12" font-weight="600" font-family="IBM Plex Sans, sans-serif">Primary Inbox</text>
@@ -183,89 +127,163 @@
                 </svg>
               </div>
 
-              <!-- Live Technical Detail Cards (updates dynamically as you scroll) -->
+              <!-- Plain-English Security Concern -> How dOTPost Covers It -->
               <div class="journey-details">
-                <div class="j-detail-box">
-                  <div class="j-detail-label" id="jTechLabel">Under the hood</div>
-                  <pre class="j-detail-code"><code id="jTechCode"></code></pre>
+                <div class="j-detail-box j-concern-box">
+                  <div class="j-detail-label j-label-risk" id="jRiskLabel">Common security risk</div>
+                  <p class="j-detail-text" id="jRiskText"></p>
                 </div>
-                <div class="j-detail-box">
-                  <div class="j-detail-label" id="jProofLabel">Security &amp; deliverability guarantee</div>
+                <div class="j-detail-box j-cover-box">
+                  <div class="j-detail-label j-label-cover" id="jCoverLabel">How dOTPost covers it</div>
                   <ul class="j-proof-list" id="jProofList"></ul>
                 </div>
               </div>
             </div>
 
             <div class="journey-foot">
-              <span class="muted small" id="jFootHint">Scroll down to scrub through all 4 stages, or click 01–04 above.</span>
+              <span class="muted small" id="jFootHint">Scroll down to follow the mail from your app to Primary Inbox, or click 01–04.</span>
               <span class="pill" id="jPctPill">0%</span>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- Section 3: Why Primary Inbox (Scroll Reveal) -->
+      <!-- Section 3: Interactive OTP Sandbox (right after the scroll animation) -->
+      <section class="sandbox-section reveal" id="sandboxSection" aria-labelledby="sandboxHeading">
+        <div class="sandbox-split">
+          <div class="sandbox-intro">
+            <h2 id="sandboxHeading">Try the 6-digit verification flow yourself</h2>
+            <p class="muted">
+              See what your users experience in 5 seconds — no account or email credentials needed. Test a wrong guess to see how brute-force attempts are handled, then enter the matching code to watch the live delivery trace complete.
+            </p>
+            <ul class="sandbox-highlights">
+              <li>Each code expires automatically after 5 minutes.</li>
+              <li>Wrong guesses never reveal how many tries remain.</li>
+              <li>Once verified, the code is destroyed immediately so it can never be reused.</li>
+            </ul>
+          </div>
+
+          <div class="playground-card" aria-label="Interactive OTP sandbox">
+            <div class="pg-head">
+              <div>
+                <h3 class="pg-title">Interactive OTP sandbox</h3>
+                <p class="pg-sub" id="pgHint">Click "Send test code" to try the full 6-digit verification lifecycle.</p>
+              </div>
+              <span class="pill" id="pgAttempts">0 / 5 attempts</span>
+            </div>
+
+            <div class="pg-controls">
+              <button type="button" class="primary small-btn" id="pgSendBtn">Send test code</button>
+              <button type="button" class="secondary small-btn" id="pgWrongBtn" disabled>Try wrong code</button>
+              <button type="button" class="ghost small-btn" id="pgAutofillBtn" disabled>Auto-fill code</button>
+            </div>
+
+            <div class="pg-toast" id="pgToast" hidden>
+              <div class="pg-toast-head">
+                <span>Simulated inbox · <img src="/logo.png" alt="dOTPost" class="inline-logo inline-logo-sm" /></span>
+                <span class="pg-timer" id="pgTimer">05:00</span>
+              </div>
+              <div class="pg-toast-body">
+                <span class="pg-code" id="pgCodeDisplay">482917</span>
+                <button type="button" class="link inline-link" id="pgUseCodeBtn">Fill into boxes</button>
+              </div>
+            </div>
+
+            <div class="otp-boxes" id="pgOtpBoxes" aria-label="6-digit verification code input">
+              <input id="pgDigit1" name="pgDigit1" type="text" inputmode="numeric" maxlength="1" disabled class="otp-box" aria-label="Digit 1" />
+              <input id="pgDigit2" name="pgDigit2" type="text" inputmode="numeric" maxlength="1" disabled class="otp-box" aria-label="Digit 2" />
+              <input id="pgDigit3" name="pgDigit3" type="text" inputmode="numeric" maxlength="1" disabled class="otp-box" aria-label="Digit 3" />
+              <span class="otp-sep" aria-hidden="true">-</span>
+              <input id="pgDigit4" name="pgDigit4" type="text" inputmode="numeric" maxlength="1" disabled class="otp-box" aria-label="Digit 4" />
+              <input id="pgDigit5" name="pgDigit5" type="text" inputmode="numeric" maxlength="1" disabled class="otp-box" aria-label="Digit 5" />
+              <input id="pgDigit6" name="pgDigit6" type="text" inputmode="numeric" maxlength="1" disabled class="otp-box" aria-label="Digit 6" />
+            </div>
+
+            <div class="pg-feedback" id="pgFeedback" role="status" hidden></div>
+
+            <ol class="pg-trace" aria-label="Simulated delivery trace">
+              <li class="pg-step" id="pgStep1">
+                <span class="pg-step-num">1</span>
+                <span class="pg-step-label">Requested</span>
+                <span class="pg-step-time" id="pgTime1">—</span>
+              </li>
+              <li class="pg-step" id="pgStep2">
+                <span class="pg-step-num">2</span>
+                <span class="pg-step-label">Accepted by Gmail</span>
+                <span class="pg-step-time" id="pgTime2">—</span>
+              </li>
+              <li class="pg-step" id="pgStep3">
+                <span class="pg-step-num">3</span>
+                <span class="pg-step-label" id="pgStep3Label">Pending verification</span>
+                <span class="pg-step-time" id="pgTime3">—</span>
+              </li>
+            </ol>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 4: Plain-English Benefits (Scroll Reveal) -->
       <section class="pillars-section reveal" aria-labelledby="pillarsTitle">
         <div class="ledger-head">
-          <h2 id="pillarsTitle">Built for primary-inbox delivery and zero abuse</h2>
-          <p>Every default in <img src="/logo.png" alt="dOTPost" class="inline-logo inline-logo-sm" /> protects your domain reputation and blocks OTP brute-force.</p>
+          <h2 id="pillarsTitle">Why teams trust <img src="/logo.png" alt="dOTPost" class="inline-logo" /> for sign-in codes</h2>
+          <p>Simple defaults that keep your emails in Primary Inbox and keep attackers out.</p>
         </div>
 
         <div class="pillars-grid">
           <div class="pillar-card">
-            <h3>Your own Google Workspace domain</h3>
-            <p class="muted small">Codes leave directly from <code>no-reply@yourdomain.com</code> over port 587 STARTTLS — up to 2,000 messages/day per Workspace mailbox with full SPF, DKIM, and DMARC alignment.</p>
+            <h3>Sent directly from your own address</h3>
+            <p class="muted small">Verification emails come straight from your own company address instead of an unknown third-party sender, so users recognize you right away and inbox filters trust your domain.</p>
           </div>
           <div class="pillar-card">
-            <h3>Zero marketing fingerprints</h3>
-            <p class="muted small">Open-tracking pixels stay off by default (<code>TRACK_OPENS=false</code>), multipart plain-text is always included, and custom HTML is sanitized with a strict allowlist that strips external links.</p>
+            <h3>Built to stay out of the Spam folder</h3>
+            <p class="muted small">No hidden tracking pixels, no marketing clutter, and a clean plain-text backup in every email — just a clear 6-digit code designed to land in Primary Inbox.</p>
           </div>
           <div class="pillar-card">
-            <h3>Atomic single-use verification</h3>
-            <p class="muted small">Each code is bound to a random <code>challenge_id</code> and verified inside a single Redis Lua script — immune to 20-way parallel race attacks, replay, and Gmail dot/<code>+suffix</code> mail bombing.</p>
+            <h3>Automatic protection against bots</h3>
+            <p class="muted small">Every code works once for 5 minutes, blocks password-guessing bots after repeated wrong tries, and stops spammers from flooding someone's inbox with repeated emails.</p>
           </div>
         </div>
       </section>
 
-      <!-- Section 4: Limits & Defaults Ledger (Scroll Reveal) -->
+      <!-- Section 5: Limits & Defaults Ledger (Scroll Reveal) -->
       <section class="ledger-section reveal" aria-labelledby="limitsTitle">
         <div class="ledger-head">
-          <h2 id="limitsTitle">Limits and defaults</h2>
-          <p>Enforced on every send and verification request.</p>
+          <h2 id="limitsTitle">Built-in safety limits</h2>
+          <p>Active by default on every send and verification.</p>
         </div>
         <dl class="spec-list">
           <div class="spec-row">
-            <dt>Code format and expiry</dt>
-            <dd>6-digit numeric code, 5-minute TTL</dd>
+            <dt>Code format &amp; lifetime</dt>
+            <dd>6-digit code, expires automatically after 5 minutes</dd>
           </div>
           <div class="spec-row">
-            <dt>Verification attempts</dt>
-            <dd>5 attempts per challenge_id (atomic check and consume)</dd>
+            <dt>Wrong guesses per code</dt>
+            <dd>5 attempts max — then the code is automatically destroyed</dd>
           </div>
           <div class="spec-row">
-            <dt>Recipient lockout</dt>
-            <dd>15 failed verifications per 24 hours</dd>
+            <dt>Brute-force lockout</dt>
+            <dd>15 failed attempts in 24 hours temporarily locks that email</dd>
           </div>
           <div class="spec-row">
-            <dt>Send rate limits</dt>
-            <dd>5 / 15m per sender, 10 / 15m cross-sender, 1,000 / 24h global</dd>
+            <dt>Anti-flood send limits</dt>
+            <dd>5 codes / 15 min per sender, 10 / 15 min per recipient</dd>
           </div>
           <div class="spec-row">
-            <dt>Personal @gmail.com cap</dt>
+            <dt>Personal @gmail.com policy</dt>
             <dd id="limitPersonalGmail">Blocked in production (use Google Workspace)</dd>
           </div>
           <div class="spec-row">
-            <dt>Open-tracking pixel</dt>
-            <dd>Disabled by default (TRACK_OPENS=false)</dd>
+            <dt>Hidden open tracking</dt>
+            <dd>Off by default for highest Primary Inbox placement</dd>
           </div>
         </dl>
       </section>
 
-      <!-- Section 5: Two Clear Paths (Hosted vs Self-Hosted) -->
+      <!-- Section 6: Two Clear Paths (Hosted vs Self-Hosted) -->
       <section class="paths-section reveal" aria-labelledby="pathsTitle">
         <div class="ledger-head">
-          <h2 id="pathsTitle">Two ways to run <img src="/logo.png" alt="dOTPost" class="inline-logo" /></h2>
-          <p>Use the hosted service directly, or self-host the exact same open-source codebase.</p>
+          <h2 id="pathsTitle">Two ways to use <img src="/logo.png" alt="dOTPost" class="inline-logo" /></h2>
+          <p>Use the hosted service directly, or run the exact same open-source code on your own server.</p>
         </div>
 
         <div class="paths-grid">
@@ -274,16 +292,16 @@
               <h3>Hosted on dotpost.asf.run</h3>
               <span class="pill">Fastest start</span>
             </div>
-            <p class="muted small">Sign in with Google, GitHub, or email to manage encrypted sender mailboxes, API keys, and isolated delivery logs.</p>
+            <p class="muted small">Sign in with Google, GitHub, or email to manage encrypted sender mailboxes, API keys, and your own private delivery logs.</p>
             <ol class="path-steps">
               <li>Create an account at <a href="/signup">/signup</a>.</li>
-              <li>Save your Workspace App Password and create an API key in <a href="/keys">Senders &amp; Keys</a>.</li>
-              <li>Pick a template and copy backend code in <a href="/studio">Template Studio</a>.</li>
-              <li>Inspect delivery traces and 24-hour stats in <a href="/dashboard">Logs</a>.</li>
+              <li>Add your sender mailbox &amp; create an API key in <a href="/keys">Senders &amp; Keys</a>.</li>
+              <li>Pick an email design and copy integration code in <a href="/studio">Templates</a>.</li>
+              <li>Track every code and delivery trace in <a href="/dashboard">Logs</a>.</li>
             </ol>
             <div class="actions">
               <a href="/signup" class="primary small-btn btn-link">Create free account</a>
-              <a href="/studio" class="secondary small-btn btn-link">Explore Studio</a>
+              <a href="/studio" class="secondary small-btn btn-link">Explore Templates</a>
             </div>
           </div>
 
@@ -292,7 +310,7 @@
               <h3>Self-hosted (Open Source)</h3>
               <span class="pill">Zero accounts</span>
             </div>
-            <p class="muted small">Run on localhost, Docker, VPS, or your own Vercel + Upstash Redis deployment. Locally requires zero database setup.</p>
+            <p class="muted small">Run on your laptop, Docker, VPS, or your own Vercel + Upstash Redis account. Local setup needs zero database configuration.</p>
             <pre class="path-code"><code id="cloneCmd">git clone https://github.com/notavishek/dOTPost.git
 cd dOTPost
 npm install &amp;&amp; npm start</code></pre>

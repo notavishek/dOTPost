@@ -220,69 +220,59 @@ $('copyCloneBtn')?.addEventListener('click', async (e) => {
 
   const PHASES = [
     {
-      tag: 'Step 1 of 4 — Generate & sign',
-      title: 'A 6-digit code is generated and bound with HMAC-SHA256.',
-      copy: 'Plaintext OTPs are never written to Redis, Postgres, or logs. dOTPost binds a salted HMAC-SHA256 digest to a 128-bit challenge_id, sender, recipient, purpose, and 5-minute TTL.',
-      meta: 'challenge_id: ch_9k2mN7xPqR4v · TTL 300s · 0 plaintext stored',
-      techLabel: 'Cryptographic binding & abuse guards',
-      techCode: `digest = HMAC_SHA256(OTP_SECRET, [
-  "otp-v2", challenge_id,
-  smtp_user, recipient, purpose, tenant, code
-])
-limits = 5/15m sender · 10/15m cross-sender · 1,000/24h global`,
+      tag: 'Step 1 of 4 — Protecting the code',
+      title: 'Codes are locked before they ever touch storage.',
+      copy: 'Every 6-digit verification code is tied to a unique request and expires automatically in 5 minutes — never saved in plain text anywhere.',
+      meta: 'One-time 6-digit code · Expires in 5 minutes · Never stored in plain text',
+      riskLabel: 'Risk: Database leaks & code guessing',
+      riskText:
+        'If a service stores plain 6-digit codes in its database or logs, anyone with log access can hijack accounts — and bots can brute-force weak codes.',
       proofs: [
-        'Plaintext code is discarded immediately after SMTP send',
-        'Gmail dots and +suffix aliases share the same rate-limit key',
-        'Dashboard previews redact digits to •••••• automatically',
+        'Plain-text codes are never stored in Redis, Postgres, or logs',
+        'Dashboard previews automatically mask every code as ••••••',
+        'Each code self-destructs after 5 wrong guesses or 5 minutes',
       ],
     },
     {
-      tag: 'Step 2 of 4 — Authenticate & seal',
-      title: 'Sealed in a clean multipart email with SPF, DKIM & DMARC.',
-      copy: 'Every email renders inline CSS plus a plain-text fallback. Custom HTML is filtered through a strict allowlist that strips scripts, forms, and phishing links.',
-      meta: 'multipart/alternative · sanitize-html allowlist · TRACK_OPENS=false',
-      techLabel: 'Primary-inbox email payload',
-      techCode: `From: MyApp <no-reply@yourdomain.com>
-Content-Type: multipart/alternative
-  ├─ text/plain (always included)
-  └─ text/html  (sanitized inline CSS, 0 tracking pixels)`,
+      tag: 'Step 2 of 4 — Anti-spam & phishing defense',
+      title: 'Cleaned and authenticated so inbox filters trust it.',
+      copy: 'Before any email leaves your mailbox, dOTPost strips unsafe HTML, disables invisible marketing trackers, and aligns with your domain authentication.',
+      meta: 'Clean HTML + plain text · Zero hidden trackers · Domain authenticated',
+      riskLabel: 'Risk: Landing in Spam or phishing abuse',
+      riskText:
+        'Invisible open-tracking pixels, spammy wording, or unverified HTML links quickly send sign-in codes straight to the Spam folder.',
       proofs: [
-        'SPF + DKIM + DMARC align cleanly with your custom domain',
-        'Open-tracking pixels stay disabled by default (no marketing signal)',
-        '12 client-safe templates tested for Gmail, Outlook, and Apple Mail',
+        'Hidden open-tracking pixels stay off by default',
+        'Custom HTML strips scripts, forms, and external links automatically',
+        'Every message includes a clean plain-text fallback version',
       ],
     },
     {
-      tag: 'Step 3 of 4 — Gmail SMTP 587 handoff',
-      title: 'Delivered over STARTTLS 587 directly toward Primary Inbox.',
-      copy: 'dOTPost connects over IPv4 port 587 with required STARTTLS using your encrypted Google Workspace App Password, bypassing shared-IP reputation problems.',
-      meta: 'smtp.gmail.com:587 STARTTLS · IPv4 · 250 2.0.0 OK',
-      techLabel: 'SMTP handoff transcript',
-      techCode: `-> EHLO dotpost.asf.run
--> STARTTLS (TLS 1.3 verified)
--> AUTH LOGIN (AES-256-GCM decrypted in memory)
-<- 250 2.0.0 OK — Accepted by Gmail (never mislabeled "Delivered")`,
+      tag: 'Step 3 of 4 — Direct encrypted mail delivery',
+      title: 'Leaves straight from your own mailbox over encrypted TLS.',
+      copy: 'Instead of sharing an IP address with strangers, codes travel from your own Gmail or Google Workspace account straight toward Primary Inbox.',
+      meta: 'Encrypted TLS delivery · Your own domain reputation · Primary Inbox route',
+      riskLabel: 'Risk: Shared-IP blacklists & exposed passwords',
+      riskText:
+        'Shared email relays inherit other senders’ spam history, and storing plain sender passwords creates a serious credential leak risk.',
       proofs: [
-        'Google Workspace supports up to 2,000 sends/24h per mailbox',
-        'Personal @gmail.com blocked by default in production to avoid lockouts',
-        'App passwords are encrypted at rest with AES-256-GCM and never redisplayed',
+        'Saved Google App Passwords are encrypted at rest and never shown again',
+        'Google Workspace supports up to 2,000 sign-in emails/day per mailbox',
+        'Delivery logs accurately report "Accepted by Gmail" with timestamps',
       ],
     },
     {
-      tag: 'Step 4 of 4 — Atomic single-use verify',
-      title: 'Verified once via Redis Lua and immediately destroyed.',
-      copy: 'POST /otp/verify checks the HMAC, counts up to 5 attempts, and deletes the challenge in one atomic Upstash Redis Lua script — blocking race attacks and replays.',
-      meta: 'POST /otp/verify -> 200 { "verified": true } · challenge consumed',
-      techLabel: 'Atomic Upstash Redis Lua EVAL',
-      techCode: `if rec.hashHex == candidateHash then
-  redis.call("DEL", KEYS[1]) -- single-use atomic consume
-  return { "ok", raw }
-end
--- Missing, expired, and wrong return identical 400 error`,
+      tag: 'Step 4 of 4 — Single-use verification & bot blocking',
+      title: 'Verified once, destroyed instantly, immune to replay.',
+      copy: 'When your user enters their 6 digits, dOTPost checks and deletes the code in one indivisible step — stopping replay attacks and inbox flooding.',
+      meta: 'Single-use verified · Replay blocked · Alias flood protection active',
+      riskLabel: 'Risk: Parallel race attacks & inbox flooding',
+      riskText:
+        'Attackers can fire dozens of simultaneous guesses to bypass naive attempt counters, or flood a user using Gmail dot and +alias tricks.',
       proofs: [
-        '20 parallel verify requests: at most 1 succeeds, 19 rejected',
-        'Unknown challenge_id never counts toward a recipient lockout',
-        '15 failed verifications in 24h lock the sender:recipient pair',
+        'Even 20 simultaneous verify requests let at most 1 succeed',
+        'Missing, expired, and wrong codes return one identical message (no leaks)',
+        'Gmail dots and +aliases share the same anti-flood rate limit automatically',
       ],
     },
   ];
@@ -298,8 +288,8 @@ end
     $('journeyTitle').textContent = p.title;
     $('jPhaseCopy').textContent = p.copy;
     $('jCodeMeta').textContent = p.meta;
-    $('jTechLabel').textContent = p.techLabel;
-    $('jTechCode').textContent = p.techCode;
+    $('jRiskLabel').textContent = p.riskLabel;
+    $('jRiskText').textContent = p.riskText;
     const list = $('jProofList');
     list.innerHTML = '';
     for (const item of p.proofs) {
@@ -316,7 +306,7 @@ end
     $('jProgressFill').style.width = `${Math.max(4, pct)}%`;
     $('jPctPill').textContent = `${pct}%`;
 
-    const phaseIdx = p < 0.25 ? 0 : p < 0.55 ? 1 : p < 0.82 ? 2 : 3;
+    const phaseIdx = p < 0.25 ? 0 : p < 0.52 ? 1 : p < 0.8 ? 2 : 3;
     renderPhaseDetails(phaseIdx);
 
     digits.forEach((d, i) => {
@@ -326,18 +316,19 @@ end
     });
 
     stamps.forEach((s, i) => {
-      const on = p >= 0.22 + i * 0.07;
+      const on = p >= 0.14 + i * 0.22;
       s.classList.toggle('stamped', on);
     });
 
-    const travelT = Math.max(0, Math.min(1, (p - 0.42) / 0.4));
+    // Envelope glides continuously across the ENTIRE 0% -> 100% scroll!
+    const travelT = p;
     const pt = primaryPath.getPointAtLength(travelT * pathLen);
     envelope.setAttribute('transform', `translate(${(pt.x - 18).toFixed(1)}, ${(pt.y - 18).toFixed(1)})`);
     primaryFill.style.strokeDashoffset = String((1 - travelT) * pathLen);
 
-    $('jNodeSmtp')?.setAttribute('stroke', travelT >= 0.52 ? '#1F4FD8' : '#B8C2CF');
-    $('jBoxPrimary')?.setAttribute('stroke', travelT >= 0.96 ? '#17764A' : '#B8C2CF');
-    $('jBoxPrimary')?.setAttribute('stroke-width', travelT >= 0.96 ? '2.5' : '2');
+    $('jNodeSmtp')?.setAttribute('stroke', travelT >= 0.5 ? '#1F4FD8' : '#B8C2CF');
+    $('jBoxPrimary')?.setAttribute('stroke', travelT >= 0.94 ? '#17764A' : '#B8C2CF');
+    $('jBoxPrimary')?.setAttribute('stroke-width', travelT >= 0.94 ? '2.5' : '2');
   }
 
   let rafPending = false;

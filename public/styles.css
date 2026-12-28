@@ -642,21 +642,10 @@ button:disabled {
 /* ==========================================================================
    Landing Page (/) — Editorial Split Hero, Flat Ledger, Cohesive Workbench
    ========================================================================== */
-/* Editorial Split Hero + #1 Interactive OTP Playground */
-.hero-split {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-6);
-  align-items: start;
+/* Editorial Clean Hero on / */
+.hero {
   padding-bottom: var(--space-8);
   border-bottom: 1px solid var(--color-border);
-}
-
-@media (min-width: 920px) {
-  .hero-split {
-    grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
-    gap: var(--space-8);
-  }
 }
 
 .hero-copy h1 {
@@ -665,7 +654,7 @@ button:disabled {
   line-height: 1.18;
   font-weight: 700;
   letter-spacing: -0.025em;
-  max-width: 24ch;
+  max-width: 28ch;
 }
 
 @media (min-width: 640px) {
@@ -678,7 +667,7 @@ button:disabled {
   margin: 0 0 var(--space-5);
   font-size: var(--text-16);
   color: var(--color-muted);
-  max-width: 52ch;
+  max-width: 62ch;
 }
 
 .hero-actions {
@@ -693,6 +682,51 @@ button:disabled {
   font-weight: 500;
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+/* Sandbox Section (placed right after the scroll animation) */
+.sandbox-section {
+  padding: var(--space-8) 0;
+  border-bottom: 1px solid var(--color-border);
+  scroll-margin-top: calc(var(--nav-height) + var(--space-4));
+}
+
+.sandbox-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+  align-items: start;
+}
+
+@media (min-width: 920px) {
+  .sandbox-split {
+    grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+    gap: var(--space-8);
+  }
+}
+
+.sandbox-intro h2 {
+  margin: 0 0 var(--space-2);
+  font-size: var(--text-25);
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+.sandbox-intro p {
+  margin: 0 0 var(--space-4);
+  font-size: var(--text-14);
+  line-height: 1.6;
+}
+
+.sandbox-highlights {
+  margin: 0;
+  padding-left: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  font-size: var(--text-14);
+  color: var(--color-ink);
 }
 
 /* #1 Interactive OTP Playground Card */
@@ -2088,25 +2122,24 @@ details.help ol {
 
 .j-detail-label {
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--color-muted);
   margin-bottom: var(--space-2);
 }
 
-.j-detail-code {
-  margin: 0;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  line-height: 1.55;
-  color: var(--color-ink);
-  overflow-x: auto;
+.j-label-risk {
+  color: var(--color-error);
 }
 
-.j-detail-code code {
-  background: none;
-  border: none;
-  padding: 0;
-  font-size: inherit;
+.j-label-cover {
+  color: var(--color-success);
+}
+
+.j-detail-text {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--color-ink);
 }
 
 .j-proof-list {
