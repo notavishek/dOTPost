@@ -307,7 +307,11 @@ test('password reset requires SYSTEM_SMTP_*, returns identical response for miss
 
   assert.equal(reqExisting.status, 200);
   assert.equal(reqMissing.status, 200);
-  assert.deepEqual(bodyExisting, bodyMissing);
+  assert.equal(bodyExisting.ok, true);
+  assert.equal(bodyMissing.ok, true);
+  assert.equal(bodyExisting.message, bodyMissing.message);
+  assert.match(bodyExisting.challenge_id || '', /^[A-Za-z0-9_-]{16,64}$/);
+  assert.match(bodyMissing.challenge_id || '', /^[A-Za-z0-9_-]{16,64}$/);
   await flushBackground();
   assert.equal(sent.length, 1);
   assert.equal(sent[0].auth.user, 'system@dotpost.example.com');
@@ -346,11 +350,11 @@ test('password reset requires SYSTEM_SMTP_*, returns identical response for miss
   assert.equal(ipLimited.status, 429);
 });
 
-test('password reset token is single-use, expires, and revokes sessions, access tokens, and API keys on success', async (t) => {
+test('password reset OTP challenge is single-use, expires, enforces 5 attempts & 5 password constraints, and revokes sessions, access tokens, and API keys on success', async (t) => {
   const { base, sent, advance, flushBackground } = await startServer(t, {
     enableAuth: true,
     requireApiKey: true,
-    baseUrl: 'https://dotpost.example.com',
+    authLimit: { windowMs: 60_000, limit: 100 },
     systemSmtp: { user: 'system@dotpost.example.com', pass: 'abcdefghijklmnop' },
   });
 
@@ -382,58 +386,117 @@ test('password reset token is single-use, expires, and revokes sessions, access 
     200,
   );
 
-  // 2. Request a reset token, let it expire -> confirm must reject
-  await fetch(`${base}/auth/password-reset/request`, {
+  // 2. Request a reset code, let it expire (> 5 min) -> confirm must reject
+  const req1 = await fetch(`${base}/auth/password-reset/request`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ email: 'bob@example.com' }),
   });
+  const { challenge_id: expChallengeId } = await req1.json();
   await flushBackground();
-  const expiredToken = sent.at(-1).text.match(/reset_token=([A-Za-z0-9_-]+)/)?.[1];
-  assert.ok(expiredToken, 'reset email should contain reset_token');
+  const expiredCode = sent.at(-1).text.match(/\b\d{6}\b/)?.[0];
+  assert.ok(expiredCode, 'reset email should contain a 6-digit OTP code');
 
-  advance(31 * 60 * 1000);
+  advance(6 * 60 * 1000);
   const expiredRes = await fetch(`${base}/auth/password-reset/confirm`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ token: expiredToken, password: 'NewStrongPassword123!' }),
+    body: JSON.stringify({
+      email: 'bob@example.com',
+      code: expiredCode,
+      challenge_id: expChallengeId,
+      password: 'NewStrongPassword123!',
+    }),
   });
   assert.equal(expiredRes.status, 400);
 
-  // 3. Request a fresh token and verify weak password does not burn it
-  await fetch(`${base}/auth/password-reset/request`, {
+  // 3. Request a code and prove 5 wrong guesses destroy the challenge
+  const req2 = await fetch(`${base}/auth/password-reset/request`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ email: 'bob@example.com' }),
   });
+  const { challenge_id: exhaustChallengeId } = await req2.json();
   await flushBackground();
-  const freshToken = sent.at(-1).text.match(/reset_token=([A-Za-z0-9_-]+)/)?.[1];
-  assert.ok(freshToken);
-
-  const weakRes = await fetch(`${base}/auth/password-reset/confirm`, {
+  const exhaustRealCode = sent.at(-1).text.match(/\b\d{6}\b/)?.[0];
+  const wrongCode = exhaustRealCode === '000000' ? '999999' : '000000';
+  for (let i = 0; i < 5; i++) {
+    const r = await fetch(`${base}/auth/password-reset/confirm`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        email: 'bob@example.com',
+        code: wrongCode,
+        challenge_id: exhaustChallengeId,
+        password: 'NewStrongPassword123!',
+      }),
+    });
+    assert.equal(r.status, 400);
+  }
+  const afterExhaust = await fetch(`${base}/auth/password-reset/confirm`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ token: freshToken, password: 'short' }),
+    body: JSON.stringify({
+      email: 'bob@example.com',
+      code: exhaustRealCode,
+      challenge_id: exhaustChallengeId,
+      password: 'NewStrongPassword123!',
+    }),
   });
-  assert.equal(weakRes.status, 400);
+  assert.equal(afterExhaust.status, 400);
 
-  // 4. Confirm with valid new password -> 200
+  // 4. Request a fresh code and verify weak passwords (missing rules) do NOT burn the challenge
+  const req3 = await fetch(`${base}/auth/password-reset/request`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: 'bob@example.com' }),
+  });
+  const { challenge_id: freshChallengeId } = await req3.json();
+  await flushBackground();
+  const freshCode = sent.at(-1).text.match(/\b\d{6}\b/)?.[0];
+  assert.ok(freshCode);
+
+  for (const weakPw of ['short', 'alllowercase123!', 'ALLUPPERCASE123!', 'NoNumbersHere!!', 'NoSymbolsHere123']) {
+    const weakRes = await fetch(`${base}/auth/password-reset/confirm`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        email: 'bob@example.com',
+        code: freshCode,
+        challenge_id: freshChallengeId,
+        password: weakPw,
+      }),
+    });
+    assert.equal(weakRes.status, 400, `weak password "${weakPw}" must be rejected`);
+  }
+
+  // 5. Confirm with valid code & strong password -> 200
   const okRes = await fetch(`${base}/auth/password-reset/confirm`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ token: freshToken, password: 'BrandNewPassword456!' }),
+    body: JSON.stringify({
+      email: 'bob@example.com',
+      code: freshCode,
+      challenge_id: freshChallengeId,
+      password: 'BrandNewPassword456!',
+    }),
   });
   assert.equal(okRes.status, 200);
 
-  // 5. Reusing the same token must fail (single-use)
+  // 6. Reusing the same code/challenge must fail (single-use)
   const replayRes = await fetch(`${base}/auth/password-reset/confirm`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ token: freshToken, password: 'AnotherPassword789!' }),
+    body: JSON.stringify({
+      email: 'bob@example.com',
+      code: freshCode,
+      challenge_id: freshChallengeId,
+      password: 'AnotherPassword789!',
+    }),
   });
   assert.equal(replayRes.status, 400);
 
-  // 6. Previously issued access token (Bearer and Cookie) must be rejected immediately
+  // 7. Previously issued access token (Bearer and Cookie) must be rejected immediately
   assert.equal(
     (await fetch(`${base}/auth/me`, { headers: { authorization: `Bearer ${oldAccessToken}` } })).status,
     401,
@@ -443,7 +506,7 @@ test('password reset token is single-use, expires, and revokes sessions, access 
     401,
   );
 
-  // 7. Previously issued refresh session must be revoked
+  // 8. Previously issued refresh session must be revoked
   const refreshRes = await fetch(`${base}/auth/refresh`, {
     method: 'POST',
     headers: { 'content-type': 'application/json', cookie: oldCookies },
@@ -451,13 +514,13 @@ test('password reset token is single-use, expires, and revokes sessions, access 
   });
   assert.equal(refreshRes.status, 401);
 
-  // 8. Previously issued API key must be revoked
+  // 9. Previously issued API key must be revoked
   const apiKeyCheck = await fetch(`${base}/api/dashboard/logs`, {
     headers: { 'x-api-key': oldApiKey },
   });
   assert.equal(apiKeyCheck.status, 401);
 
-  // 9. Old password fails, new password succeeds and issues a working access token
+  // 10. Old password fails, new password succeeds and issues a working access token
   const oldLogin = await fetch(`${base}/auth/login`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -593,37 +656,9 @@ test('package.json does not include unused express-rate-limit dependency', () =>
   assert.equal(pkg.devDependencies?.['express-rate-limit'], undefined);
 });
 
-test('password reset requires BASE_URL (503 if unset), ignores spoofed X-Forwarded-Host, enforces requireTLS + timeouts, and avoids SMTP timing oracle via waitUntil', async (t) => {
-  // 1. Without BASE_URL, every reset request returns 503 even with SYSTEM_SMTP_* and spoofed X-Forwarded-Host
-  const noBase = await startServer(t, {
-    enableAuth: true,
-    baseUrl: '',
-    systemSmtp: { user: 'system@dotpost.example.com', pass: 'abcdefghijklmnop' },
-  });
-  await fetch(`${noBase.base}/auth/signup`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ email: 'nobase@example.com', password: 'StrongPassword123!' }),
-  });
-  const noBaseRes = await fetch(`${noBase.base}/auth/password-reset/request`, {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      'x-forwarded-host': 'evil.attacker.test',
-      'x-forwarded-proto': 'https',
-    },
-    body: JSON.stringify({ email: 'nobase@example.com' }),
-  });
-  assert.equal(noBaseRes.status, 503);
-  assert.equal((await noBaseRes.json()).code, 'BASE_URL_NOT_CONFIGURED');
-  assert.equal(noBase.sent.length, 0);
-
-  // 2. With BASE_URL set and slow SMTP (250ms), spoofed X-Forwarded-Host is ignored,
-  //    transporter gets requireTLS + verification timeouts, and known/unknown emails return
-  //    without waiting on SMTP while waitUntil keeps the delivery promise alive for Vercel.
+test('password reset sends link-free 6-digit OTP (immune to X-Forwarded-Host spoofing), enforces requireTLS + timeouts, and avoids SMTP timing oracle via waitUntil', async (t) => {
   const srv = await startServer(t, {
     enableAuth: true,
-    baseUrl: 'https://dotpost.example.com/',
     systemSmtp: { user: 'system@dotpost.example.com', pass: 'abcdefghijklmnop' },
     sendDelayMs: 250,
   });
@@ -663,12 +698,13 @@ test('password reset requires BASE_URL (503 if unset), ignores spoofed X-Forward
   assert.ok(unknownMs < 180, `unknown email took too long (${unknownMs.toFixed(1)}ms)`);
   assert.ok(srv.pendingBackground.length >= 2, 'waitUntil should be called for background reset work');
 
-  // After awaiting waitUntil tasks (as Vercel does), the reset email is delivered with canonical BASE_URL
+  // After awaiting waitUntil tasks (as Vercel does), the link-free 6-digit OTP email is delivered
   await srv.flushBackground();
   assert.equal(srv.sent.length, 1);
   assert.equal(srv.sent[0].to, 'real@example.com');
-  assert.match(srv.sent[0].text, /https:\/\/dotpost\.example\.com\/login\?reset_token=/);
-  assert.match(srv.sent[0].html, /https:\/\/dotpost\.example\.com\/login\?reset_token=/);
+  assert.match(srv.sent[0].text, /\b\d{6}\b/);
+  assert.ok(!/https?:\/\//i.test(srv.sent[0].text), 'reset email text must contain zero links');
+  assert.ok(!/<a\b/i.test(srv.sent[0].html), 'reset email HTML must contain zero links');
   assert.ok(!srv.sent[0].text.includes('evil.attacker.test'));
   assert.ok(!srv.sent[0].html.includes('evil.attacker.test'));
 

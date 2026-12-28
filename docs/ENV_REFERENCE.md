@@ -25,7 +25,7 @@ Complete reference of every environment variable supported by **dOTPost**, inclu
 | `JWT_SECRET` | **Sensitive** | **Yes in prod** *(unless `ENABLE_AUTH=false`)* | Derived *(dev only)* | 64-char hex signing key (min 32 chars) for 15-min HS256 access tokens. |
 | `ENCRYPTION_KEY` | **Sensitive** | **Yes in prod** *(unless `ENABLE_AUTH=false`)* | Derived *(dev only)* | Dedicated 64-char hex key (min 32 chars) for AES-256-GCM encryption of saved App Passwords (decoupled from `JWT_SECRET`). |
 | `ENABLE_AUTH` | Config | No | `true` | Set `false` on single-admin self-hosted deployments to disable `/auth/*`, `/api/senders`, and `/api/keys`. |
-| `BASE_URL` | Config | Required for password reset; recommended on Vercel | *(none)* | Canonical public URL (e.g., `https://dotpost.asf.run`). Used for password reset links (never derived from request headers; reset returns `503` if unset), OAuth callbacks, and tracking links. |
+| `BASE_URL` | Config | Recommended on Vercel | Auto from request | Canonical public URL (e.g., `https://dotpost.asf.run`), used for OAuth callbacks and tracking links. |
 
 ---
 

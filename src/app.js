@@ -79,8 +79,9 @@ export function normalizeEmailForLimit(address) {
 
 const LOCKOUT_ERROR = 'Too many failed attempts for this email. Try again later.';
 const GENERIC_VERIFY_ERROR = 'Invalid or expired OTP';
+const GENERIC_RESET_CODE_ERROR = 'Invalid or expired password reset code';
 const PASSWORD_RESET_REQUEST_MSG =
-  'If an account exists for that email, a password reset link has been sent.';
+  'If an account exists for that email, a 6-digit password reset code has been sent.';
 const SAMPLE_CODE = '482917';
 const DASHBOARD_COOKIE = 'otp_dash';
 const DASHBOARD_SESSION_MS = 24 * 60 * 60 * 1000;
@@ -1216,7 +1217,9 @@ export function createApp({
     });
   });
 
-  // Password reset via SYSTEM_SMTP_* only (hashed, expiring, single-use tokens).
+  // Dogfooded link-free 6-digit OTP password reset via SYSTEM_SMTP_* only.
+  // Zero links in the email (Primary Inbox friendly), atomic 5-attempt challenge,
+  // waitUntil background delivery for timing parity, and full credential revocation on success.
   app.post('/auth/password-reset/request', requireAuthEnabled, authIpLimiter, async (req, res) => {
     const smtpUser = systemSmtp?.user;
     const smtpPass = systemSmtp?.pass;
@@ -1225,12 +1228,6 @@ export function createApp({
         error:
           'Password reset is unavailable because system email is not configured. Set SYSTEM_SMTP_USER and SYSTEM_SMTP_PASS.',
         code: 'SYSTEM_SMTP_NOT_CONFIGURED',
-      });
-    }
-    if (!configuredBaseUrl) {
-      return res.status(503).json({
-        error: 'Password reset is unavailable because BASE_URL is not configured.',
-        code: 'BASE_URL_NOT_CONFIGURED',
       });
     }
 
@@ -1248,27 +1245,31 @@ export function createApp({
       });
     }
 
-    // Run account lookup, token creation, and SMTP delivery in a waitUntil background task so
+    // Generate challenge_id unconditionally so known and unknown emails get the exact same shape.
+    const challengeId = crypto.randomBytes(16).toString('hex');
+    const auditReq = { ip: req.ip || null };
+
+    // Run account lookup, challenge creation, and SMTP delivery in a waitUntil background task so
     // known and unknown emails return identically without waiting on SMTP, while Vercel keeps
     // the serverless function alive until delivery completes.
-    const auditReq = { ip: req.ip || null };
     const deliveryTask = (async () => {
       try {
         const user = await store.getUserByEmail(email);
         if (!user || user.status === 'suspended') return;
 
-        const rawToken = crypto.randomBytes(32).toString('base64url');
-        const tokenHash = sha256Hex(rawToken);
-        const createdAt = now();
-        await store.createPasswordResetToken({
-          id: crypto.randomUUID(),
-          userId: user.id,
-          tokenHash,
-          expiresAt: createdAt + PASSWORD_RESET_TTL_MS,
-          createdAt,
-        });
+        const otp = crypto.randomInt(100000, 1000000).toString();
+        const content = renderEmail(
+          {
+            ...DEFAULT_TEMPLATE,
+            appName: 'dOTPost',
+            subject: 'Your dOTPost password reset code',
+            message: 'Enter this 6-digit code on the dOTPost sign-in page to reset your password:',
+            footer:
+              'This code expires in 5 minutes. If you did not request a password reset, you can safely ignore this email.',
+          },
+          { code: otp },
+        );
 
-        const resetUrl = `${configuredBaseUrl}/login?reset_token=${encodeURIComponent(rawToken)}`;
         const transporter = createTransport({
           host: 'smtp.gmail.com',
           port: 587,
@@ -1284,22 +1285,28 @@ export function createApp({
           await transporter.sendMail({
             from: { name: 'dOTPost', address: smtpUser },
             to: user.email,
-            subject: 'Reset your dOTPost password',
-            text: [
-              'We received a request to reset your dOTPost password.',
-              '',
-              `Open this single-use link within 30 minutes: ${resetUrl}`,
-              '',
-              'If you did not request a password reset, you can safely ignore this email.',
-            ].join('\n'),
-            html:
-              `<div style="font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:520px;margin:0 auto;padding:24px;color:#0f172a;">` +
-              `<h2 style="margin:0 0 12px;font-size:20px;">Reset your dOTPost password</h2>` +
-              `<p style="margin:0 0 16px;line-height:1.5;color:#334155;">We received a request to reset your password. This single-use link expires in 30 minutes.</p>` +
-              `<p style="margin:0 0 18px;"><a href="${resetUrl}" style="display:inline-block;padding:10px 16px;background:#0f172a;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:600;">Reset password</a></p>` +
-              `<p style="margin:0;font-size:13px;color:#64748b;">If you did not request this, you can safely ignore this email.</p>` +
-              `</div>`,
+            ...content,
           });
+          const hashHex = hashChallengeOtp({
+            challengeId,
+            smtpUser: 'system',
+            email: user.email,
+            purpose: 'password-reset',
+            tenantId: user.id,
+            code: otp,
+          });
+          await store.createChallenge(
+            challengeId,
+            {
+              hashHex,
+              expiresAt: now() + OTP_TTL_MS,
+              attempts: 0,
+              purpose: 'password-reset',
+              userId: user.id,
+            },
+            OTP_TTL_MS,
+            { replaceKey: `pwreset:${user.id}` },
+          );
           await writeAudit(auditReq, 'auth.password_reset_requested', user.id, { email: user.email });
         } finally {
           transporter.close?.();
@@ -1313,35 +1320,65 @@ export function createApp({
       waitUntil(deliveryTask);
     }
 
-    return res.json({ ok: true, message: PASSWORD_RESET_REQUEST_MSG });
+    return res.json({
+      ok: true,
+      message: PASSWORD_RESET_REQUEST_MSG,
+      challenge_id: challengeId,
+    });
   });
 
   app.post('/auth/password-reset/confirm', requireAuthEnabled, authIpLimiter, async (req, res) => {
-    const rawToken = typeof req.body?.token === 'string' ? req.body.token.trim() : '';
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const code =
+      typeof req.body?.code === 'string' || typeof req.body?.code === 'number'
+        ? String(req.body.code).trim()
+        : '';
+    const challengeId =
+      typeof req.body?.challenge_id === 'string' ? req.body.challenge_id.trim() : '';
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
 
-    if (!rawToken || rawToken.length < 16 || rawToken.length > 256) {
-      return res.status(400).json({
-        error: 'Invalid or expired password reset token',
-        code: 'INVALID_RESET_TOKEN',
-      });
-    }
+    // Validate new password strength BEFORE consuming any challenge attempt.
     const passErr = validatePasswordStrength(password);
     if (passErr) return res.status(400).json({ error: passErr });
 
-    const consumed = await store.consumePasswordResetToken(sha256Hex(rawToken), now());
-    if (!consumed) {
+    if (
+      !email ||
+      email.length > 254 ||
+      !EMAIL_RE.test(email) ||
+      !CODE_RE.test(code) ||
+      !CHALLENGE_ID_RE.test(challengeId)
+    ) {
       return res.status(400).json({
-        error: 'Invalid or expired password reset token',
-        code: 'INVALID_RESET_TOKEN',
+        error: GENERIC_RESET_CODE_ERROR,
+        code: 'INVALID_RESET_CODE',
       });
     }
 
-    const user = await store.getUserById(consumed.userId);
+    const user = await store.getUserByEmail(email);
     if (!user || user.status === 'suspended') {
       return res.status(400).json({
-        error: 'Invalid or expired password reset token',
-        code: 'INVALID_RESET_TOKEN',
+        error: GENERIC_RESET_CODE_ERROR,
+        code: 'INVALID_RESET_CODE',
+      });
+    }
+
+    const candidateHashHex = hashChallengeOtp({
+      challengeId,
+      smtpUser: 'system',
+      email: user.email,
+      purpose: 'password-reset',
+      tenantId: user.id,
+      code,
+    });
+    const attempt = await store.attemptChallenge(challengeId, {
+      candidateHashHex,
+      maxAttempts: MAX_ATTEMPTS,
+      now: now(),
+    });
+    if (attempt.status !== 'ok') {
+      return res.status(400).json({
+        error: GENERIC_RESET_CODE_ERROR,
+        code: 'INVALID_RESET_CODE',
       });
     }
 

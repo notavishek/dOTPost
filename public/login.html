@@ -36,10 +36,10 @@
         <div class="auth-head">
           <img src="/logo.png" alt="dOTPost" class="auth-logo" width="132" height="30" />
           <h1 id="authTitle">Sign in to your account</h1>
-          <p class="auth-sub">Access saved sender mailboxes, API keys, and scoped message logs.</p>
+          <p class="auth-sub" id="authSub">Access saved sender mailboxes, API keys, and scoped message logs.</p>
         </div>
 
-        <div class="oauth-group" aria-label="Single sign-on options">
+        <div class="oauth-group" id="oauthGroup" aria-label="Single sign-on options">
           <a href="/auth/google" class="oauth-btn" id="googleAuthBtn" data-provider="google">
             <svg class="oauth-icon" viewBox="0 0 24 24" aria-hidden="true">
               <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.1z"/>
@@ -60,7 +60,7 @@
 
         <div id="oauthNotice" class="banner warn auth-notice" role="status" hidden></div>
 
-        <div class="auth-divider" aria-hidden="true"><span>or sign in with email</span></div>
+        <div class="auth-divider" id="authDivider" aria-hidden="true"><span>or sign in with email</span></div>
 
         <form id="authForm" novalidate>
           <div class="field">
@@ -93,20 +93,77 @@
             <input id="resetEmail" type="email" required autocomplete="email" placeholder="you@yourdomain.com" />
           </div>
           <div id="resetRequestMsg" class="banner auth-error-banner" role="status" hidden></div>
-          <button type="submit" class="primary auth-submit" id="resetRequestSubmit">Send reset link</button>
+          <button type="submit" class="primary auth-submit" id="resetRequestSubmit">Send 6-digit reset code</button>
           <button type="button" class="secondary auth-submit auth-back-btn" id="backToLoginFromReq">Back to sign in</button>
         </form>
 
         <form id="resetConfirmForm" hidden novalidate>
+          <div id="resetSentInfo" class="banner ok auth-error-banner" role="status" hidden></div>
+
           <div class="field">
-            <label for="resetNewPassword">New password (10+ characters)</label>
+            <div class="field-head">
+              <label for="resetCode">6-digit reset code</label>
+              <button type="button" class="text-link-btn" id="resendResetCodeBtn">Resend code</button>
+            </div>
+            <input id="resetCode" type="text" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required autocomplete="one-time-code" placeholder="Enter 6-digit code" class="mono-input" />
+          </div>
+
+          <div class="field">
+            <label for="resetNewPassword">New password</label>
             <div class="password-wrap">
-              <input id="resetNewPassword" type="password" required minlength="10" maxlength="128" autocomplete="new-password" placeholder="Enter a new strong password" />
+              <input id="resetNewPassword" type="password" required minlength="10" maxlength="128" autocomplete="new-password" placeholder="Create a strong password" aria-describedby="resetPwStrengthBox" />
               <button type="button" class="pw-toggle" data-toggle-target="resetNewPassword" aria-label="Show new password" aria-pressed="false">
                 <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#icon-eye"></use></svg>
               </button>
             </div>
           </div>
+
+          <div class="pw-strength-box" id="resetPwStrengthBox" hidden>
+            <div class="pw-meter-head">
+              <span class="pw-meter-title">Password strength</span>
+              <span class="pw-meter-label" id="resetPwStrengthLabel" aria-live="polite">Enter a password</span>
+            </div>
+            <div class="pw-meter-bars" id="resetPwMeterBars" data-level="0" aria-hidden="true">
+              <span class="pw-bar"></span>
+              <span class="pw-bar"></span>
+              <span class="pw-bar"></span>
+              <span class="pw-bar"></span>
+            </div>
+            <ul class="pw-rules" aria-label="Password requirements">
+              <li class="pw-rule" data-reset-rule="length">
+                <span class="pw-rule-dot" aria-hidden="true"></span>
+                <span>10+ characters</span>
+              </li>
+              <li class="pw-rule" data-reset-rule="upper">
+                <span class="pw-rule-dot" aria-hidden="true"></span>
+                <span>Uppercase (A–Z)</span>
+              </li>
+              <li class="pw-rule" data-reset-rule="lower">
+                <span class="pw-rule-dot" aria-hidden="true"></span>
+                <span>Lowercase (a–z)</span>
+              </li>
+              <li class="pw-rule" data-reset-rule="number">
+                <span class="pw-rule-dot" aria-hidden="true"></span>
+                <span>Number (0–9)</span>
+              </li>
+              <li class="pw-rule" data-reset-rule="symbol">
+                <span class="pw-rule-dot" aria-hidden="true"></span>
+                <span>Symbol (!@#$…)</span>
+              </li>
+            </ul>
+          </div>
+
+          <div class="field">
+            <label for="resetPasswordConfirm">Confirm new password</label>
+            <div class="password-wrap">
+              <input id="resetPasswordConfirm" type="password" required autocomplete="new-password" placeholder="Re-enter your new password" />
+              <button type="button" class="pw-toggle" data-toggle-target="resetPasswordConfirm" aria-label="Show confirm new password" aria-pressed="false">
+                <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#icon-eye"></use></svg>
+              </button>
+            </div>
+            <p id="resetPwMatchMsg" class="pw-match-msg" aria-live="polite"></p>
+          </div>
+
           <div id="resetConfirmMsg" class="banner auth-error-banner" role="status" hidden></div>
           <button type="submit" class="primary auth-submit" id="resetConfirmSubmit">Update password</button>
           <button type="button" class="secondary auth-submit auth-back-btn" id="backToLoginFromConfirm">Back to sign in</button>

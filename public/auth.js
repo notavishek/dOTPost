@@ -240,17 +240,39 @@ document.querySelectorAll('.oauth-btn').forEach((btn) => {
   });
 });
 
-// Show OAuth callback errors or password reset token from query string cleanly (textContent only)
-let activeResetToken = '';
+// Show OAuth callback errors cleanly (textContent only) + 6-digit OTP password reset flow
+let activeResetEmail = '';
+let activeResetChallengeId = '';
 
 function setLoginView(view) {
   if (mode !== 'login') return;
+  const isLogin = view === 'login';
   const authForm = $('authForm');
   const reqForm = $('resetRequestForm');
   const confirmForm = $('resetConfirmForm');
-  if (authForm) authForm.hidden = view !== 'login';
+  const oauthGroup = $('oauthGroup');
+  const authDivider = $('authDivider');
+  const titleEl = $('authTitle');
+  const subEl = $('authSub');
+
+  if (authForm) authForm.hidden = !isLogin;
   if (reqForm) reqForm.hidden = view !== 'request';
   if (confirmForm) confirmForm.hidden = view !== 'confirm';
+  if (oauthGroup) oauthGroup.hidden = !isLogin;
+  if (authDivider) authDivider.hidden = !isLogin;
+
+  if (titleEl && subEl) {
+    if (isLogin) {
+      titleEl.textContent = 'Sign in to your account';
+      subEl.textContent = 'Access saved sender mailboxes, API keys, and scoped message logs.';
+    } else if (view === 'request') {
+      titleEl.textContent = 'Reset your password';
+      subEl.textContent = 'Enter your account email and we will send a 6-digit verification code.';
+    } else {
+      titleEl.textContent = 'Enter your 6-digit code';
+      subEl.textContent = 'Enter the code from your inbox and choose a strong new password.';
+    }
+  }
 }
 
 function showBanner(id, msg, variant) {
@@ -266,31 +288,93 @@ function showBanner(id, msg, variant) {
   el.hidden = false;
 }
 
+function updateResetPasswordMeter({ forceShow = false } = {}) {
+  const val = $('resetNewPassword')?.value || '';
+  const box = $('resetPwStrengthBox');
+  if (box) box.hidden = !forceShow && val.length === 0;
+  const evalRes = evaluatePassword(val);
+
+  const bars = $('resetPwMeterBars');
+  const labelEl = $('resetPwStrengthLabel');
+  if (bars) bars.dataset.level = String(evalRes.level);
+  if (labelEl) {
+    labelEl.dataset.level = String(evalRes.level);
+    labelEl.textContent = evalRes.label;
+  }
+  document.querySelectorAll('[data-reset-rule]').forEach((li) => {
+    const key = li.dataset.resetRule;
+    li.classList.toggle('met', Boolean(evalRes.results[key]));
+  });
+  updateResetPasswordMatch();
+  return evalRes;
+}
+
+function updateResetPasswordMatch() {
+  const pw = $('resetNewPassword')?.value || '';
+  const confirm = $('resetPasswordConfirm')?.value || '';
+  const msgEl = $('resetPwMatchMsg');
+  if (!msgEl) return true;
+  if (!confirm) {
+    msgEl.textContent = '';
+    msgEl.className = 'pw-match-msg';
+    return false;
+  }
+  const matches = pw === confirm;
+  msgEl.textContent = matches ? 'Passwords match' : 'Passwords do not match';
+  msgEl.className = `pw-match-msg ${matches ? 'ok' : 'err'}`;
+  return matches;
+}
+
 (() => {
   const params = new URLSearchParams(window.location.search);
   const code = params.get('error');
-  const resetToken = params.get('reset_token');
-  let changed = false;
   if (code) {
     showError(OAUTH_ERROR_MESSAGES[code] || 'Could not complete sign-in. Try again or continue with email.');
     params.delete('error');
-    changed = true;
-  }
-  if (mode === 'login' && resetToken) {
-    activeResetToken = resetToken;
-    setLoginView('confirm');
-    params.delete('reset_token');
-    changed = true;
-  }
-  if (changed) {
     const cleanUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ''}`;
     window.history.replaceState({}, '', cleanUrl);
   }
 })();
 
+async function sendPasswordResetCode(email, msgBannerId, submitBtn) {
+  if (submitBtn) submitBtn.disabled = true;
+  try {
+    const res = await fetch('/auth/password-reset/request', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      showBanner(msgBannerId, data.error || 'Could not request password reset code.', 'err');
+      return false;
+    }
+    activeResetEmail = email;
+    activeResetChallengeId = data.challenge_id || '';
+    showBanner(
+      'resetSentInfo',
+      data.message || 'If an account exists for that email, a 6-digit password reset code has been sent.',
+      'ok',
+    );
+    showBanner('resetConfirmMsg', '', 'err');
+    setLoginView('confirm');
+    $('resetCode')?.focus();
+    return true;
+  } catch {
+    showBanner(msgBannerId, 'Could not reach the dOTPost server.', 'err');
+    return false;
+  } finally {
+    if (submitBtn) submitBtn.disabled = false;
+  }
+}
+
 if (mode === 'login') {
+  $('resetNewPassword')?.addEventListener('input', () => updateResetPasswordMeter());
+  $('resetPasswordConfirm')?.addEventListener('input', updateResetPasswordMatch);
+
   $('forgotPasswordBtn')?.addEventListener('click', () => {
     showError('');
+    showOAuthNotice('');
     showBanner('authSuccess', '', 'ok');
     showBanner('resetRequestMsg', '', 'ok');
     const prefill = $('authEmail')?.value?.trim();
@@ -300,7 +384,10 @@ if (mode === 'login') {
   });
 
   $('backToLoginFromReq')?.addEventListener('click', () => setLoginView('login'));
-  $('backToLoginFromConfirm')?.addEventListener('click', () => setLoginView('login'));
+  $('backToLoginFromConfirm')?.addEventListener('click', () => {
+    activeResetChallengeId = '';
+    setLoginView('login');
+  });
 
   $('resetRequestForm')?.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -309,48 +396,67 @@ if (mode === 'login') {
       showBanner('resetRequestMsg', 'Enter a valid email address.', 'err');
       return;
     }
-    const btn = $('resetRequestSubmit');
-    btn.disabled = true;
-    try {
-      const res = await fetch('/auth/password-reset/request', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        showBanner('resetRequestMsg', data.error || 'Could not request password reset.', 'err');
-        return;
-      }
-      showBanner('resetRequestMsg', data.message || 'If an account exists for that email, a reset link has been sent.', 'ok');
-    } catch {
-      showBanner('resetRequestMsg', 'Could not reach the dOTPost server.', 'err');
-    } finally {
-      btn.disabled = false;
+    showBanner('resetRequestMsg', '', 'ok');
+    await sendPasswordResetCode(email, 'resetRequestMsg', $('resetRequestSubmit'));
+  });
+
+  $('resendResetCodeBtn')?.addEventListener('click', async () => {
+    if (!activeResetEmail) {
+      setLoginView('request');
+      return;
     }
+    await sendPasswordResetCode(activeResetEmail, 'resetConfirmMsg', $('resendResetCodeBtn'));
   });
 
   $('resetConfirmForm')?.addEventListener('submit', async (e) => {
     e.preventDefault();
+    showBanner('resetConfirmMsg', '', 'err');
+    const code = ($('resetCode')?.value || '').replace(/\D/g, '').trim();
     const password = $('resetNewPassword')?.value || '';
-    if (password.length < 10) {
-      showBanner('resetConfirmMsg', 'Password must be at least 10 characters.', 'err');
+    const confirm = $('resetPasswordConfirm')?.value || '';
+
+    if (!/^\d{6}$/.test(code)) {
+      showBanner('resetConfirmMsg', 'Enter the 6-digit code from your inbox.', 'err');
+      $('resetCode')?.focus();
       return;
     }
+    const evalRes = updateResetPasswordMeter({ forceShow: true });
+    if (!evalRes.allMet) {
+      showBanner('resetConfirmMsg', 'Your new password must meet all 5 requirements listed above.', 'err');
+      $('resetNewPassword')?.focus();
+      return;
+    }
+    if (password !== confirm) {
+      updateResetPasswordMatch();
+      showBanner('resetConfirmMsg', 'Passwords do not match. Re-enter your confirmation password.', 'err');
+      $('resetPasswordConfirm')?.focus();
+      return;
+    }
+
     const btn = $('resetConfirmSubmit');
     btn.disabled = true;
     try {
       const res = await fetch('/auth/password-reset/confirm', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token: activeResetToken, password }),
+        body: JSON.stringify({
+          email: activeResetEmail,
+          code,
+          challenge_id: activeResetChallengeId,
+          password,
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        showBanner('resetConfirmMsg', data.error || 'Could not reset password.', 'err');
+        showBanner('resetConfirmMsg', data.error || 'Invalid or expired password reset code.', 'err');
         return;
       }
-      activeResetToken = '';
+      activeResetEmail = '';
+      activeResetChallengeId = '';
+      if ($('resetCode')) $('resetCode').value = '';
+      if ($('resetNewPassword')) $('resetNewPassword').value = '';
+      if ($('resetPasswordConfirm')) $('resetPasswordConfirm').value = '';
+      updateResetPasswordMeter();
       setLoginView('login');
       showBanner('authSuccess', data.message || 'Password updated. Sign in with your new password.', 'ok');
     } catch {
