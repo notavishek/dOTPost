@@ -8,10 +8,16 @@
 
 /* ---------- Modern Auth Shell (/login, /signup, dashboard login) ---------- */
 .auth-main {
-  padding: var(--space-8) 0 var(--space-12);
+  padding-block: var(--space-8) var(--space-12);
   display: flex;
   justify-content: center;
   align-items: flex-start;
+}
+
+@media (max-width: 639px) {
+  .auth-main {
+    padding-block: var(--space-5) var(--space-8);
+  }
 }
 
 .auth-card {
@@ -1474,6 +1480,14 @@
   z-index: 60;
   opacity: 0;
   transition: opacity var(--dur-med) var(--ease-out);
+}
+
+[data-theme='dark'] .modal-backdrop {
+  background: rgba(4, 8, 18, 0.72);
+}
+
+[data-theme='dark'] .oauth-btn[data-provider='github'] .oauth-icon {
+  filter: invert(1);
 }
 
 .modal-backdrop.open {

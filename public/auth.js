@@ -97,9 +97,13 @@ function evaluatePassword(value) {
   return { results, metCount, allMet: metCount === PASSWORD_RULES.length, level, label };
 }
 
-function updatePasswordMeter() {
+function updatePasswordMeter({ forceShow = false } = {}) {
   if (mode !== 'signup') return null;
   const val = $('authPassword')?.value || '';
+  const box = $('pwStrengthBox');
+  if (box) {
+    box.hidden = !forceShow && val.length === 0;
+  }
   const evalRes = evaluatePassword(val);
 
   const bars = $('pwMeterBars');
@@ -200,7 +204,7 @@ $('authForm')?.addEventListener('submit', async (e) => {
   }
 
   if (mode === 'signup') {
-    const evalRes = updatePasswordMeter();
+    const evalRes = updatePasswordMeter({ forceShow: true });
     if (!evalRes.allMet) {
       showError('Your password must meet all 5 requirements listed above.');
       $('authPassword').focus();

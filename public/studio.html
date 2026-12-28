@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Template Studio — dOTPost</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <script src="/theme.js"></script>
     <link rel="stylesheet" href="/styles.css" />
     <script src="/setup.js" defer></script>
   </head>
@@ -23,6 +24,9 @@
           </nav>
         </div>
         <div class="top-right">
+          <button type="button" class="theme-toggle" id="themeToggleBtn" aria-label="Switch to dark mode" aria-pressed="false" title="Switch theme">
+            <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#icon-moon"></use></svg>
+          </button>
           <span class="nav-pill" id="topUserPill" hidden></span>
           <a href="/login" class="ghost small-btn" id="topSignIn" hidden>Sign in</a>
           <a href="/signup" class="primary small-btn" id="topGetStarted" hidden>Get started</a>
@@ -87,7 +91,6 @@
 
             <div id="presetPanel">
               <div id="templateGrid" class="tpl-grid" role="radiogroup" aria-label="Email templates"></div>
-              <p class="muted small tpl-kb-hint">Tip: focus a template and use <code>←</code> <code>→</code> keys to browse.</p>
             </div>
 
             <div id="customPanel" hidden>
@@ -145,10 +148,9 @@
                     <div><span>From</span> <b id="pvFrom">Loading…</b></div>
                     <div><span>Subject</span> <b id="pvSubject">Loading…</b></div>
                   </div>
-                  <iframe id="pvBody" title="Email preview" sandbox=""></iframe>
+                  <iframe id="pvBody" title="Email preview" sandbox="allow-same-origin"></iframe>
                 </div>
               </div>
-              <p class="muted small">Rendered via <code>POST /api/preview</code> with sample code <code>482917</code>.</p>
               <div class="xray-panel" id="pvDeliverability" hidden>
                 <button type="button" class="xray-toggle" id="pvXrayToggle" aria-expanded="false" aria-controls="pvXrayBody">
                   <span id="pvDeliverabilityText">Deliverability X-Ray</span>
@@ -225,5 +227,24 @@
         </section>
       </section>
     </main>
+
+    <footer class="site-footer">
+      <div class="wrap footer-inner">
+        <div class="footer-brand">
+          <a href="/" class="footer-logo-link" aria-label="dOTPost home">
+            <img src="/logo.png" alt="dOTPost" class="footer-logo" width="88" height="20" />
+          </a>
+          <span class="footer-sep" aria-hidden="true">·</span>
+          <span class="footer-credit">
+            Built by <a href="https://avishek.ami.bd" target="_blank" rel="noopener noreferrer">Avishek</a>
+          </span>
+        </div>
+        <nav class="footer-links" aria-label="Footer">
+          <a href="/">Overview</a>
+          <a href="/studio">Templates</a>
+          <a href="https://github.com/notavishek/dOTPost" target="_blank" rel="noopener noreferrer">GitHub</a>
+        </nav>
+      </div>
+    </footer>
   </body>
 </html>

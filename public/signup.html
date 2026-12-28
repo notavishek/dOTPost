@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Create account — dOTPost</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <script src="/theme.js"></script>
     <link rel="stylesheet" href="/styles.css" />
     <link rel="stylesheet" href="/dashboard.css" />
     <script src="/auth.js" defer></script>
@@ -22,6 +23,9 @@
           </nav>
         </div>
         <div class="top-right">
+          <button type="button" class="theme-toggle" id="themeToggleBtn" aria-label="Switch to dark mode" aria-pressed="false" title="Switch theme">
+            <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#icon-moon"></use></svg>
+          </button>
           <a href="/login" class="secondary small-btn">Sign in</a>
         </div>
       </div>
@@ -74,7 +78,7 @@
             </div>
           </div>
 
-          <div class="pw-strength-box" id="pwStrengthBox">
+          <div class="pw-strength-box" id="pwStrengthBox" hidden>
             <div class="pw-meter-head">
               <span class="pw-meter-title">Password strength</span>
               <span class="pw-meter-label" id="pwStrengthLabel" aria-live="polite">Enter a password</span>
@@ -131,5 +135,24 @@
         </div>
       </section>
     </main>
+
+    <footer class="site-footer">
+      <div class="wrap footer-inner">
+        <div class="footer-brand">
+          <a href="/" class="footer-logo-link" aria-label="dOTPost home">
+            <img src="/logo.png" alt="dOTPost" class="footer-logo" width="88" height="20" />
+          </a>
+          <span class="footer-sep" aria-hidden="true">·</span>
+          <span class="footer-credit">
+            Built by <a href="https://avishek.ami.bd" target="_blank" rel="noopener noreferrer">Avishek</a>
+          </span>
+        </div>
+        <nav class="footer-links" aria-label="Footer">
+          <a href="/">Overview</a>
+          <a href="/studio">Templates</a>
+          <a href="https://github.com/notavishek/dOTPost" target="_blank" rel="noopener noreferrer">GitHub</a>
+        </nav>
+      </div>
+    </footer>
   </body>
 </html>

@@ -906,7 +906,7 @@ async function openDetail(id, triggerEl) {
   $('detailPreview').hidden = !hasPreview;
   $('detailPreviewEmpty').hidden = hasPreview;
   $('detailPreview').srcdoc = hasPreview
-    ? `<!doctype html><html><body style="margin:0;background:#fff">${log.htmlPreview}</body></html>`
+    ? `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;padding:0;width:100%;min-height:100%;background:#fff;box-sizing:border-box}*{box-sizing:border-box}table,img{max-width:100%!important}</style></head><body>${log.htmlPreview}</body></html>`
     : '';
   clearTimeout(state.closeModalTimer);
   const modal = $('detailModal');

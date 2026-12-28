@@ -380,7 +380,7 @@ async function updatePreview() {
   const activeMeta = state.templates.find((t) => t.id === state.selectedTemplateId);
   $('pvTemplateBadge').textContent =
     state.mode === 'custom' ? 'Custom HTML' : activeMeta?.name || 'Clean Minimal';
-  $('pvBody').srcdoc = `<!doctype html><html><body style="margin:0;background:#fff">${res.data.html}</body></html>`;
+  $('pvBody').srcdoc = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>html,body{margin:0;padding:0;width:100%;min-height:100%;background:#fff;box-sizing:border-box}*{box-sizing:border-box}table,img{max-width:100%!important}</style></head><body>${res.data.html}</body></html>`;
 
   const deliv = res.data.deliverability;
   if (deliv) {

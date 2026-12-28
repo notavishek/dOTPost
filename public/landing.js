@@ -203,23 +203,47 @@ $('copyCloneBtn')?.addEventListener('click', async (e) => {
   });
 })();
 
-// ---------- Scroll-Scrubbed Single-Focus Journey with Smooth Damping (strictly on /) ----------
+// ---------- Scroll-Scrubbed Journey with OTP Reveal, Smooth Damping & Single-Focus Slides ----------
 (() => {
   const track = $('journeyTrack');
-  const primaryPath = $('jPrimaryPath');
-  const primaryFill = $('jPrimaryFill');
   const progressFill = $('jProgressFill');
-  const envelope = $('jEnvelope');
-  const nodeSmtp = $('jNodeSmtp');
-  const boxPrimary = $('jBoxPrimary');
-  if (!track || !primaryPath || !primaryFill || !envelope) return;
+  const codeMeta = $('jCodeMeta');
+  const routes = [
+    {
+      path: $('jPrimaryPath'),
+      fill: $('jPrimaryFill'),
+      envelope: $('jEnvelope'),
+      nodeSmtp: $('jNodeSmtp'),
+      boxPrimary: $('jBoxPrimary'),
+    },
+    {
+      path: $('jPrimaryPathMob'),
+      fill: $('jPrimaryFillMob'),
+      envelope: $('jEnvelopeMob'),
+      nodeSmtp: $('jNodeSmtpMob'),
+      boxPrimary: $('jBoxPrimaryMob'),
+    },
+  ]
+    .filter((r) => r.path && r.fill && r.envelope)
+    .map((r) => {
+      const len = r.path.getTotalLength();
+      r.fill.style.strokeDasharray = String(len);
+      return { ...r, len };
+    });
 
-  const pathLen = primaryPath.getTotalLength();
-  primaryFill.style.strokeDasharray = String(pathLen);
+  if (!track || routes.length === 0) return;
 
   const slides = Array.from(document.querySelectorAll('.journey-slide'));
+  const digits = Array.from(document.querySelectorAll('.j-digit'));
   const jumpBtns = Array.from(document.querySelectorAll('.journey-jump'));
   const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const CODE_META = [
+    'One-time 6-digit code · Expires in 5 minutes · Never stored in plain text',
+    'Clean HTML + plain text · Zero hidden trackers · Domain authenticated',
+    'Encrypted TLS delivery · Your own domain reputation · Primary Inbox route',
+    'Single-use verified · Replay blocked · Alias flood protection active',
+  ];
 
   let activeSlide = -1;
   let targetP = 0;
@@ -235,6 +259,7 @@ $('copyCloneBtn')?.addEventListener('click', async (e) => {
       s.classList.toggle('is-active', on);
       s.setAttribute('aria-hidden', String(!on));
     });
+    if (codeMeta) codeMeta.textContent = CODE_META[idx];
     jumpBtns.forEach((b, i) => b.classList.toggle('active', i === idx));
   }
 
@@ -247,22 +272,30 @@ $('copyCloneBtn')?.addEventListener('click', async (e) => {
     const slideIdx = clamped < 0.25 ? 0 : clamped < 0.52 ? 1 : clamped < 0.79 ? 2 : 3;
     setSlide(slideIdx);
 
-    const dist = clamped * pathLen;
-    const pt = primaryPath.getPointAtLength(dist);
-    const ahead = primaryPath.getPointAtLength(Math.min(pathLen, dist + 2));
-    const behind = primaryPath.getPointAtLength(Math.max(0, dist - 2));
-    const rawDeg = (Math.atan2(ahead.y - behind.y, ahead.x - behind.x) * 180) / Math.PI;
-    const tilt = Math.max(-9, Math.min(9, rawDeg * 0.6));
+    // 6-digit OTP boxes fill in smoothly as you scroll, turn verified green on stage 4
+    digits.forEach((d, i) => {
+      const revealed = clamped >= i * 0.04;
+      d.classList.toggle('revealed', revealed);
+      d.classList.toggle('verified', slideIdx === 3);
+    });
 
-    envelope.setAttribute(
-      'transform',
-      `translate(${pt.x.toFixed(2)}, ${pt.y.toFixed(2)}) rotate(${tilt.toFixed(2)})`,
-    );
-    primaryFill.style.strokeDashoffset = ((1 - clamped) * pathLen).toFixed(2);
+    // Smoothly damped gliding envelope + subtle banking tilt on both desktop & mobile routes
+    for (const r of routes) {
+      const dist = clamped * r.len;
+      const pt = r.path.getPointAtLength(dist);
+      const ahead = r.path.getPointAtLength(Math.min(r.len, dist + 2));
+      const behind = r.path.getPointAtLength(Math.max(0, dist - 2));
+      const rawDeg = (Math.atan2(ahead.y - behind.y, ahead.x - behind.x) * 180) / Math.PI;
+      const tilt = Math.max(-9, Math.min(9, rawDeg * 0.6));
 
-    nodeSmtp?.setAttribute('stroke', clamped >= 0.5 ? '#4B7BFF' : '#B8C2CF');
-    boxPrimary?.setAttribute('stroke', clamped >= 0.93 ? '#17764A' : '#B8C2CF');
-    boxPrimary?.setAttribute('stroke-width', clamped >= 0.93 ? '2.5' : '2');
+      r.envelope.setAttribute(
+        'transform',
+        `translate(${pt.x.toFixed(2)}, ${pt.y.toFixed(2)}) rotate(${tilt.toFixed(2)})`,
+      );
+      r.fill.style.strokeDashoffset = ((1 - clamped) * r.len).toFixed(2);
+      r.nodeSmtp?.classList.toggle('is-active', clamped >= 0.5);
+      r.boxPrimary?.classList.toggle('is-delivered', clamped >= 0.93);
+    }
   }
 
   function readScrollTarget() {
