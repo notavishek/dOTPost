@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -193,4 +194,18 @@ test('sanitize-html is upgraded to patched >= 2.19.0 and handles deeply nested H
   assert.ok(elapsedMs < 1000, `Deeply nested HTML sanitization took too long: ${elapsedMs.toFixed(1)}ms`);
   const openTags = (cleaned.match(/<(?:div|span)>/g) || []).length;
   assert.ok(openTags <= 22, `Expected nesting capped by nestingLimit, got ${openTags} open tags`);
+});
+
+test('sanitize-html@2.19+ loads cleanly when synchronous require(esm) is disabled (Vercel bytecode loader)', () => {
+  const out = execFileSync(
+    process.execPath,
+    [
+      '--no-experimental-require-module',
+      '--input-type=module',
+      '-e',
+      "import { sanitizeCustomHtml } from './src/email-template.js'; console.log(sanitizeCustomHtml('<script>x</script><b>{code}</b>'));",
+    ],
+    { encoding: 'utf8' },
+  ).trim();
+  assert.equal(out, '<b>{code}</b>');
 });

@@ -1,5 +1,24 @@
 import fs from 'node:fs/promises';
-import sanitizeHtml from 'sanitize-html';
+import { createRequire } from 'node:module';
+import * as htmlparser2 from 'htmlparser2';
+
+// Vercel's serverless bytecode loader intercepts CJS Module._load and rejects require(esm)
+// even on Node 22+/26, which causes sanitize-html@2.19+'s require('htmlparser2') to throw
+// ERR_REQUIRE_ESM against pure-ESM htmlparser2@12. Pre-seeding require.cache from our
+// standard ESM import satisfies sanitize-html cleanly across all runtimes.
+const _require = createRequire(import.meta.url);
+const sanitizeHtmlEntry = _require.resolve('sanitize-html');
+const sanitizeHtmlRequire = createRequire(sanitizeHtmlEntry);
+const htmlparser2Entry = sanitizeHtmlRequire.resolve('htmlparser2');
+if (!_require.cache[htmlparser2Entry]) {
+  _require.cache[htmlparser2Entry] = {
+    id: htmlparser2Entry,
+    filename: htmlparser2Entry,
+    loaded: true,
+    exports: { ...htmlparser2 },
+  };
+}
+const { default: sanitizeHtml } = await import('sanitize-html');
 
 // Default email wording lives in otp.config.json (callers can also override
 // app_name, subject, message, footer, template_id and custom_html per request).
