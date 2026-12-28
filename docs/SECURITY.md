@@ -53,6 +53,8 @@ All rate limits, quotas, and lockouts run inside the shared store (atomic Redis 
 | Brute-force failure lockout | **15 wrong guesses / 24h** | Scoped per `tenantId:normSender:normRecipient` (resets on valid verify) |
 | Auth endpoint limit | **15 attempts / 15 min** | Per IP **and** per email on `/auth/*` |
 | Dashboard & `X-Admin-Password` limit | **15 attempts / 15 min** | Per IP on `/api/dashboard/login` and `/api/admin/*` header auth |
+| Template preview limit | **60 req / 15 min** | Per IP on `POST /api/preview` (`PREVIEW_RATE_LIMIT`) |
+| Deliverability check limit | **30 req / 15 min** | Per IP on `POST /api/deliverability/check` (`DELIVERABILITY_RATE_LIMIT`) |
 | Personal `@gmail.com` daily cap | **`0` (blocked) in prod / `25` in dev** | Per normalized personal Gmail sender |
 | SaaS per-account tiered quota | **20/hr, 100/day** (new) → **100/hr, 500/day** (after 7 days) | Per SaaS user (`MAX_SENDERS_PER_ACCOUNT=3`, `MAX_API_KEYS_PER_ACCOUNT=5`) |
 

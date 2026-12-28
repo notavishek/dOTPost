@@ -122,8 +122,8 @@ Atomically checks the 6-digit code, increments attempt count (max 5), and consum
 | `GET /health` | — | `200 { "status": "ok" }` |
 | `GET /api/state` | — | Default template, 12 templates metadata, server policy (`requireBusinessGmail`, `personalGmailDailyLimit`, `trackOpens`), and recommended DNS records. |
 | `GET /api/templates` | — | `200 { "templates": [...], "defaultCustomHtml": "..." }` |
-| `POST /api/preview` | `{ "template": { "appName", "subject", "message", "footer", "templateId", "customHtml" } }` | Rendered `{ subject, html, text, deliverability }` using sample code `482917`. |
-| `POST /api/deliverability/check` | `{ "domain"?: "yourdomain.com", "template"?: { ... } }` | Live SPF/DKIM/DMARC DNS score (`0–100`) and/or template spam-trigger audit (`grade`, `score`, `warnings`). |
+| `POST /api/preview` | `{ "template": { "appName", "subject", "message", "footer", "templateId", "customHtml" } }` | Rendered `{ subject, html, text, deliverability }` using sample code `482917`. Per-IP rate-limited (default 60/15m). |
+| `POST /api/deliverability/check` | `{ "domain"?: "yourdomain.com", "template"?: { ... } }` | Live SPF/DKIM/DMARC DNS score (`0–100`) and/or template spam-trigger audit (`grade`, `score`, `warnings`). Per-IP rate-limited (default 30/15m). |
 
 ---
 

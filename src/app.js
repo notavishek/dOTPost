@@ -43,6 +43,8 @@ export const DEFAULT_LOCKOUT = { windowMs: 24 * 60 * 60 * 1000, maxFailures: 15 
 export const DEFAULT_PERSONAL_GMAIL_DAILY_LIMIT = 25;
 export const DEFAULT_RECIPIENT_SEND_LIMIT = { windowMs: 15 * 60 * 1000, limit: 10 };
 export const DEFAULT_GLOBAL_DAILY_LIMIT = { windowMs: 24 * 60 * 60 * 1000, limit: 1000 };
+export const DEFAULT_PREVIEW_LIMIT = { windowMs: 15 * 60 * 1000, limit: 60 };
+export const DEFAULT_DELIVERABILITY_LIMIT = { windowMs: 15 * 60 * 1000, limit: 30 };
 export const DEFAULT_ACCOUNT_QUOTAS = {
   newDailyLimit: 100,
   establishedDailyLimit: 500,
@@ -298,6 +300,8 @@ export function createApp({
   globalLimit = { windowMs: 15 * 60 * 1000, limit: 100 },
   authLimit = { windowMs: 15 * 60 * 1000, limit: 15 },
   dashboardLoginLimit = { windowMs: 15 * 60 * 1000, limit: 15 },
+  previewLimit = DEFAULT_PREVIEW_LIMIT,
+  deliverabilityLimit = DEFAULT_DELIVERABILITY_LIMIT,
   lockout = DEFAULT_LOCKOUT,
   createTransport = nodemailer.createTransport,
   resolveTxt,
@@ -590,6 +594,7 @@ export function createApp({
   };
 
   const makeSharedIpLimiter = (prefix, opts, message) => async (req, res, next) => {
+    if (!opts || !(opts.limit > 0)) return next();
     const ip = String(req.ip || req.socket?.remoteAddress || 'unknown');
     const result = await store.checkRateLimit(`${prefix}:${ip}`, opts);
     if (!result.allowed) {
@@ -615,6 +620,18 @@ export function createApp({
     'rl:dash:ip',
     dashboardLoginLimit,
     'Too many dashboard login attempts. Try again later.',
+  );
+
+  const previewLimiter = makeSharedIpLimiter(
+    'rl:preview:ip',
+    previewLimit,
+    'Too many preview requests from this IP. Try again later.',
+  );
+
+  const deliverabilityLimiter = makeSharedIpLimiter(
+    'rl:deliverability:ip',
+    deliverabilityLimit,
+    'Too many deliverability check requests from this IP. Try again later.',
   );
 
   const checkEmailAuthLimit = async (req, res, email) => {
@@ -1421,7 +1438,7 @@ export function createApp({
     res.json({ templates: TEMPLATE_LIST, defaultCustomHtml: DEFAULT_CUSTOM_HTML });
   });
 
-  app.post('/api/preview', (req, res) => {
+  app.post('/api/preview', previewLimiter, (req, res) => {
     const result = validateTemplate(req.body?.template ?? {});
     if (result.errors) return res.status(400).json({ errors: result.errors });
     const rendered = renderEmail(result.template, { code: SAMPLE_CODE });
@@ -1429,7 +1446,7 @@ export function createApp({
     res.json({ ...rendered, deliverability });
   });
 
-  app.post('/api/deliverability/check', async (req, res) => {
+  app.post('/api/deliverability/check', deliverabilityLimiter, async (req, res) => {
     const domain = typeof req.body?.domain === 'string' ? req.body.domain.trim() : '';
     const response = {};
     if (domain) {

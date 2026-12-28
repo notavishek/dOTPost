@@ -1,8 +1,10 @@
 import fs from 'node:fs';
 import {
   DEFAULT_ACCOUNT_QUOTAS,
+  DEFAULT_DELIVERABILITY_LIMIT,
   DEFAULT_GLOBAL_DAILY_LIMIT,
   DEFAULT_PERSONAL_GMAIL_DAILY_LIMIT,
+  DEFAULT_PREVIEW_LIMIT,
   DEFAULT_RECIPIENT_SEND_LIMIT,
   assertProductionEnv,
   createApp,
@@ -86,6 +88,22 @@ const globalDailyLimit = {
   limit: parseNonNegInt(process.env.GLOBAL_DAILY_SEND_LIMIT, DEFAULT_GLOBAL_DAILY_LIMIT.limit),
 };
 
+const previewLimit = {
+  windowMs: parseNonNegInt(process.env.PREVIEW_RATE_WINDOW_MS, DEFAULT_PREVIEW_LIMIT.windowMs),
+  limit: parseNonNegInt(process.env.PREVIEW_RATE_LIMIT, DEFAULT_PREVIEW_LIMIT.limit),
+};
+
+const deliverabilityLimit = {
+  windowMs: parseNonNegInt(
+    process.env.DELIVERABILITY_RATE_WINDOW_MS,
+    DEFAULT_DELIVERABILITY_LIMIT.windowMs,
+  ),
+  limit: parseNonNegInt(
+    process.env.DELIVERABILITY_RATE_LIMIT,
+    DEFAULT_DELIVERABILITY_LIMIT.limit,
+  ),
+};
+
 const requireApiKey =
   process.env.REQUIRE_API_KEY !== undefined
     ? process.env.REQUIRE_API_KEY === 'true'
@@ -153,6 +171,8 @@ const app = createApp({
   personalGmailDailyLimit,
   recipientSendLimit,
   globalDailyLimit,
+  previewLimit,
+  deliverabilityLimit,
   trackOpens,
   senderFailRateThreshold,
   systemSmtp,

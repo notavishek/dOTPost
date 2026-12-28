@@ -58,6 +58,8 @@ Complete reference of every environment variable supported by **dOTPost**, inclu
 | `RECIPIENT_SEND_LIMIT` | Config | No | `10` | Cross-sender per-recipient send cap per window (`0` disables). Uses Gmail dot/`+suffix` normalized keys. |
 | `RECIPIENT_SEND_WINDOW_MS` | Config | No | `900000` *(15m)* | Window in milliseconds for `RECIPIENT_SEND_LIMIT`. |
 | `GLOBAL_DAILY_SEND_LIMIT` | Config | No | `1000` | Global daily send cap across all senders and recipients (`0` disables). |
+| `PREVIEW_RATE_LIMIT` / `PREVIEW_RATE_WINDOW_MS` | Config | No | `60` / `900000` *(15m)* | Per-IP rate limit on `POST /api/preview` (`0` disables). |
+| `DELIVERABILITY_RATE_LIMIT` / `DELIVERABILITY_RATE_WINDOW_MS` | Config | No | `30` / `900000` *(15m)* | Per-IP rate limit on `POST /api/deliverability/check` (`0` disables). |
 | `REQUIRE_API_KEY` | Config | No | `true` on Vercel, `false` locally | Requires `X-API-Key` (SaaS user key or `STATIC_API_KEY`) on `/otp/send` and `/otp/verify`. |
 | `STATIC_API_KEY` | **Sensitive** | No | *(none)* | Optional shared static API key for single-tenant self-hosted deployments with `REQUIRE_API_KEY=true`. |
 | `REQUIRE_VERIFIED_ACCOUNT` | Config | No | `true` on Vercel, `false` locally | Requires SaaS accounts to verify email before creating keys, saving senders, or sending OTPs. |
