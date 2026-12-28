@@ -516,6 +516,20 @@
   gap: 2px;
   border-bottom: 1px solid var(--color-border);
   border-right: 1px solid var(--color-border);
+  min-width: 0;
+}
+
+@media (max-width: 779px) {
+  .stat-card:nth-child(2n) {
+    border-right: none;
+  }
+  .stat-card:last-child {
+    border-bottom: none;
+  }
+  .stat-card:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+    border-right: none;
+  }
 }
 
 @media (min-width: 780px) {
@@ -607,6 +621,19 @@
 .toolbar-controls #dirSearch {
   flex: 0 1 260px;
   min-width: 200px;
+}
+
+@media (max-width: 639px) {
+  .toolbar-controls #searchInput,
+  .toolbar-controls #dirSearch {
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+  .toolbar-controls select,
+  .toolbar-controls #tagInput {
+    flex: 1 1 calc(50% - 4px);
+    min-width: 0;
+  }
 }
 
 .toolbar-controls select {
@@ -1148,7 +1175,8 @@
 
 .mailbox-counts {
   display: flex;
-  gap: var(--space-5);
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-5);
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-size: 13px;
@@ -1250,6 +1278,16 @@
 .inline-form input,
 .inline-form select {
   flex: 1 1 160px;
+  min-width: 0;
+}
+
+@media (max-width: 479px) {
+  .inline-form input,
+  .inline-form select,
+  .inline-form button {
+    flex: 1 1 100%;
+    width: 100%;
+  }
 }
 
 .test-send-form {
@@ -1289,11 +1327,17 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: var(--space-2);
   padding: var(--space-2) 0;
   border-bottom: 1px solid var(--color-border);
   font-size: var(--text-14);
   font-family: var(--font-mono);
+}
+
+.resource-list li > span:first-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .confirm-group {
@@ -1443,8 +1487,32 @@
   background: var(--color-surface);
   border-left: 1px solid var(--color-border-strong);
   padding: var(--space-5);
+  padding-bottom: max(var(--space-6), env(safe-area-inset-bottom));
   transform: translateX(20px);
   transition: transform var(--dur-med) var(--ease-out);
+}
+
+@media (max-width: 519px) {
+  .modal-panel {
+    padding: var(--space-4);
+    border-left: none;
+  }
+  .detail-meta {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .detail-meta dd {
+    margin-bottom: var(--space-2);
+  }
+  #detailPreview {
+    height: 280px;
+  }
+  .activity-panel {
+    padding: var(--space-4);
+  }
+  .mailbox-row {
+    padding: var(--space-3) var(--space-4);
+  }
 }
 
 .modal-backdrop.open .modal-panel {
