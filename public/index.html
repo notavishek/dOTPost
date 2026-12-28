@@ -16,13 +16,15 @@
             <img src="/logo.png" alt="dOTPost" class="brand-logo" width="106" height="24" />
           </a>
           <nav class="nav" aria-label="Primary">
-            <a href="/" class="nav-link active">Overview</a>
-            <a href="#studio" class="nav-link">Templates</a>
+            <a href="/" class="nav-link active" id="navOverviewLink">Overview</a>
+            <a href="#studio" class="nav-link" id="navTemplatesLink">Templates</a>
             <a href="/dashboard" class="nav-link" id="navLogsLink" hidden>Logs</a>
           </nav>
         </div>
         <div class="top-right">
+          <span class="nav-pill" id="topUserPill" hidden></span>
           <a href="/login" class="ghost small-btn" id="topSignIn" hidden>Sign in</a>
+          <button type="button" class="ghost small-btn" id="topLogoutBtn" hidden>Sign out</button>
         </div>
       </div>
     </header>

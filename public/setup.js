@@ -683,8 +683,55 @@ document.querySelectorAll('.tab').forEach((tab) =>
   }),
 );
 
+// ---------- Active nav scroll-spy (Overview <-> Templates) ----------
+function setActiveHomeNav(section) {
+  $('navOverviewLink')?.classList.toggle('active', section === 'overview');
+  $('navTemplatesLink')?.classList.toggle('active', section === 'templates');
+}
+
+function syncHomeNavFromScroll() {
+  const studio = $('studio');
+  if (!studio) return;
+  const inStudio = studio.getBoundingClientRect().top <= 140;
+  setActiveHomeNav(inStudio ? 'templates' : 'overview');
+}
+
+$('navOverviewLink')?.addEventListener('click', (e) => {
+  if (window.location.pathname === '/') {
+    e.preventDefault();
+    if (window.location.hash) window.history.replaceState({}, '', '/');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setActiveHomeNav('overview');
+  }
+});
+
+$('navTemplatesLink')?.addEventListener('click', () => setActiveHomeNav('templates'));
+window.addEventListener('hashchange', () => {
+  if (window.location.hash === '#studio' || window.location.hash === '#connect') {
+    setActiveHomeNav('templates');
+  } else {
+    syncHomeNavFromScroll();
+  }
+});
+window.addEventListener('scroll', syncHomeNavFromScroll, { passive: true });
+
+$('topLogoutBtn')?.addEventListener('click', async () => {
+  const btn = $('topLogoutBtn');
+  btn.disabled = true;
+  try {
+    await api(state.signedInUser ? '/auth/logout' : '/api/dashboard/logout', {});
+  } finally {
+    window.location.reload();
+  }
+});
+
 // ---------- Init ----------
 (async () => {
+  if (window.location.hash === '#studio' || window.location.hash === '#connect') {
+    setActiveHomeNav('templates');
+  } else {
+    syncHomeNavFromScroll();
+  }
   const [res, dashRes] = await Promise.all([api('/api/state'), api('/api/dashboard/status')]);
   if (!res.ok) {
     showStudioError(res.data?.error || 'Could not load template defaults from /api/state.');
@@ -695,15 +742,27 @@ document.querySelectorAll('.tab').forEach((tab) =>
     );
     if ($('navLogsLink')) $('navLogsLink').hidden = !canViewLogs;
     if ($('heroLogsBtn')) $('heroLogsBtn').hidden = !canViewLogs;
-    if (dashRes.data.authEnabled && !dashRes.data.user && $('topSignIn')) {
-      $('topSignIn').hidden = false;
-    }
     if (dashRes.data.user) {
       state.signedInUser = dashRes.data.user.email;
+      if ($('topUserPill')) {
+        $('topUserPill').textContent = dashRes.data.user.email;
+        $('topUserPill').hidden = false;
+      }
+      if ($('topLogoutBtn')) $('topLogoutBtn').hidden = false;
+      if ($('topSignIn')) $('topSignIn').hidden = true;
       const hint = $('apiKeyHint');
       if (hint) {
         hint.innerHTML = `Signed in as <strong>${dashRes.data.user.email}</strong>. Include <code>X-API-Key</code> in your backend calls (create a key in <a href="/dashboard">/dashboard</a>) so sent codes appear in your account logs.`;
       }
+    } else if (dashRes.data.authenticated && dashRes.data.requiresAuth) {
+      if ($('topUserPill')) {
+        $('topUserPill').textContent = 'Admin';
+        $('topUserPill').hidden = false;
+      }
+      if ($('topLogoutBtn')) $('topLogoutBtn').hidden = false;
+      if ($('topSignIn')) $('topSignIn').hidden = true;
+    } else if (dashRes.data.authEnabled && $('topSignIn')) {
+      $('topSignIn').hidden = false;
     }
   }
   if (res.ok && res.data.template) {
