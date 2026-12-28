@@ -40,9 +40,9 @@ When running on Vercel (`VERCEL=1`) or with `NODE_ENV=production`, **dOTPost ref
 
 ---
 
-## 3. Shared-Store Atomic Rate Limits & Abuse Controls
+## 3. Shared-Store Atomic Sliding-Window Rate Limits & Abuse Controls
 
-All rate limits, quotas, and lockouts run inside the shared store (atomic Redis Lua `EVAL` with self-healing `PTTL` expiry on Upstash; synchronous atomic maps locally):
+All rate limits, quotas, and lockouts run inside the shared store using **sliding windows** (preventing fixed-window boundary bursts): atomic Redis sorted-set (`ZSET`) Lua `EVAL` scripts on Upstash (`sw:*` keys with atomic `ZREVRANGE`/`ZREM` release support), and synchronous sliding-window timestamp logs locally:
 
 | Control | Default Limit | Scope |
 | --- | --- | --- |

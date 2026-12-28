@@ -111,6 +111,35 @@ function makeFakeUpstash({ now }) {
           return ['wrong', encoded];
         }
 
+        if (script.includes('otp:sliding_limit')) {
+          const targetKey = keys[0];
+          const nowMs = Number(argv[0]);
+          const windowMs = Number(argv[1]);
+          const limit = Number(argv[2]);
+          const member = String(argv[3]);
+          const existing = getEntry(targetKey);
+          let entries = Array.isArray(existing?.value) ? existing.value : [];
+          entries = entries.filter((e) => e.score > nowMs - windowMs);
+          if (entries.length >= limit) {
+            entries.sort((a, b) => a.score - b.score);
+            const wait = Math.max(1, entries[0].score + windowMs - nowMs);
+            db.set(targetKey, { value: entries, expiresAt: existing?.expiresAt ?? now() + windowMs });
+            return [0, entries.length, wait];
+          }
+          entries.push({ score: nowMs, member });
+          db.set(targetKey, { value: entries, expiresAt: now() + windowMs });
+          return [1, entries.length, windowMs];
+        }
+
+        if (script.includes('otp:sliding_release')) {
+          const targetKey = keys[0];
+          const existing = getEntry(targetKey);
+          if (!existing || !Array.isArray(existing.value) || existing.value.length === 0) return 0;
+          existing.value.sort((a, b) => a.score - b.score || a.member.localeCompare(b.member));
+          existing.value.pop();
+          return 1;
+        }
+
         // otp:incr_expire — atomic INCR + PEXPIRE + PTTL
         const targetKey = keys[0];
         const windowMs = Number(argv[0]);
@@ -431,4 +460,67 @@ test('createCompositeStore splits KV OTP ops from SQL user/log ops', async () =>
   });
   assert.ok(await sql.getUserById('u-comp'));
   assert.equal(await kv.getUserById('u-comp'), null);
+});
+
+async function exerciseSlidingWindow(store, setClock) {
+  const key = 'rl:sliding:test';
+  const opts = { windowMs: 10_000, limit: 2 };
+
+  // Request 1 at t = 100_000, Request 2 at t = 109_000
+  setClock(100_000);
+  assert.equal((await store.checkRateLimit(key, opts)).allowed, true);
+
+  setClock(109_000);
+  assert.equal((await store.checkRateLimit(key, opts)).allowed, true);
+
+  // Blocked at t = 109_500 (retryAfterSec ~ 1s because oldest at 100_000 expires at 110_000)
+  setClock(109_500);
+  const b1 = await store.checkRateLimit(key, opts);
+  assert.equal(b1.allowed, false);
+  assert.equal(b1.retryAfterSec, 1);
+
+  // At t = 110_500: fixed window would allow 2 more requests, but sliding window still counts t = 109_000
+  setClock(110_500);
+  assert.equal((await store.checkRateLimit(key, opts)).allowed, true);
+
+  setClock(110_600);
+  const b2 = await store.checkRateLimit(key, opts);
+  assert.equal(b2.allowed, false, 'sliding window must block boundary burst');
+  assert.equal(b2.retryAfterSec, 9);
+
+  // releaseRateLimit frees the most recent slot immediately
+  await store.releaseRateLimit(key);
+  assert.equal((await store.checkRateLimit(key, opts)).allowed, true);
+  assert.equal((await store.checkRateLimit(key, opts)).allowed, false);
+
+  // Releasing a missing key is a safe no-op
+  await store.releaseRateLimit('rl:sliding:nonexistent');
+
+  // After t = 119_001, the 109_000 entry has slid out
+  setClock(119_001);
+  assert.equal((await store.checkRateLimit(key, opts)).allowed, true);
+}
+
+test('createMemoryStore uses sliding-window rate limits and keeps releaseRateLimit working', async () => {
+  let clock = 100_000;
+  const store = createMemoryStore({ now: () => clock });
+  await exerciseSlidingWindow(store, (t) => {
+    clock = t;
+  });
+});
+
+test('createUpstashStore uses sliding-window Lua rate limits and keeps releaseRateLimit working', async () => {
+  let clock = 100_000;
+  const { fetchImpl, seen } = makeFakeUpstash({ now: () => clock });
+  const store = createUpstashStore({
+    url: 'https://fake.upstash.io',
+    token: 'secret-token',
+    fetchImpl,
+    now: () => clock,
+  });
+  await exerciseSlidingWindow(store, (t) => {
+    clock = t;
+  });
+  assert.ok(seen.some((c) => c[0] === 'EVAL' && String(c[1]).includes('otp:sliding_limit')));
+  assert.ok(seen.some((c) => c[0] === 'EVAL' && String(c[1]).includes('otp:sliding_release')));
 });

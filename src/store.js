@@ -175,30 +175,42 @@ export function createMemoryStore({ now = Date.now } = {}) {
     for (const [h, r] of passwordResetTokensByHash) {
       if (r.usedAt || t >= r.expiresAt) passwordResetTokensByHash.delete(h);
     }
-    for (const map of [failures, rateLimits]) {
-      for (const [k, r] of map) {
-        if (t >= r.resetAt) map.delete(k);
+    for (const [k, r] of failures) {
+      if (t >= r.resetAt) failures.delete(k);
+    }
+    for (const [k, r] of rateLimits) {
+      const cutoff = t - r.windowMs;
+      while (r.timestamps.length > 0 && r.timestamps[0] <= cutoff) {
+        r.timestamps.shift();
       }
+      if (r.timestamps.length === 0) rateLimits.delete(k);
     }
   }, SWEEP_INTERVAL_MS).unref();
 
-  const checkFixedWindow = (map, key, { windowMs, limit }) => {
+  const checkSlidingWindow = (map, key, { windowMs, limit }) => {
     const t = now();
+    const cutoff = t - windowMs;
     let record = map.get(key);
-    if (!record || t >= record.resetAt) {
-      record = { count: 0, resetAt: t + windowMs };
+    if (!record) {
+      record = { timestamps: [], windowMs };
       map.set(key, record);
+    } else {
+      record.windowMs = windowMs;
+      while (record.timestamps.length > 0 && record.timestamps[0] <= cutoff) {
+        record.timestamps.shift();
+      }
     }
-    if (record.count >= limit) {
+    if (record.timestamps.length >= limit) {
+      const oldest = record.timestamps[0];
       return {
         allowed: false,
-        used: record.count,
+        used: record.timestamps.length,
         limit,
-        retryAfterSec: Math.max(1, Math.ceil((record.resetAt - t) / 1000)),
+        retryAfterSec: Math.max(1, Math.ceil((oldest + windowMs - t) / 1000)),
       };
     }
-    record.count += 1;
-    return { allowed: true, used: record.count, limit };
+    record.timestamps.push(t);
+    return { allowed: true, used: record.timestamps.length, limit };
   };
 
   return {
@@ -283,24 +295,30 @@ export function createMemoryStore({ now = Date.now } = {}) {
     },
 
     async checkRateLimit(bucketKey, opts) {
-      return checkFixedWindow(rateLimits, bucketKey, opts);
+      return checkSlidingWindow(rateLimits, bucketKey, opts);
     },
 
     async releaseRateLimit(bucketKey) {
       const record = rateLimits.get(bucketKey);
-      if (record && record.count > 0) record.count -= 1;
+      if (!record) return;
+      const cutoff = now() - record.windowMs;
+      while (record.timestamps.length > 0 && record.timestamps[0] <= cutoff) {
+        record.timestamps.shift();
+      }
+      record.timestamps.pop();
+      if (record.timestamps.length === 0) rateLimits.delete(bucketKey);
     },
 
     async checkSendLimit(key, opts) {
-      return checkFixedWindow(rateLimits, `rl:send:${key}`, opts);
+      return checkSlidingWindow(rateLimits, `rl:send:${key}`, opts);
     },
 
     async checkPersonalDailyLimit(senderEmail, opts) {
-      return checkFixedWindow(rateLimits, `rl:gmail:${senderEmail.toLowerCase()}`, opts);
+      return checkSlidingWindow(rateLimits, `rl:gmail:${senderEmail.toLowerCase()}`, opts);
     },
 
     async checkAuthLimit(key, opts) {
-      return checkFixedWindow(rateLimits, `rl:auth:${key}`, opts);
+      return checkSlidingWindow(rateLimits, `rl:auth:${key}`, opts);
     },
 
     // ---------- OTP Logs ----------
@@ -661,10 +679,37 @@ export function createUpstashStore({ url, token, fetchImpl = fetch, now = Date.n
     'return {c, ttl}',
   ].join('\n');
 
-  // Give back one slot without creating the key or touching its TTL.
-  const RELEASE_LUA = [
-    "if tonumber(redis.call('GET', KEYS[1]) or '0') > 0 then",
-    "  return redis.call('DECR', KEYS[1])",
+  // Atomic sliding-window rate limit using a Redis sorted set (ZSET).
+  // Prunes expired timestamps, checks cardinality, and records a unique member only when allowed.
+  const SLIDING_LIMIT_LUA = [
+    '-- otp:sliding_limit',
+    'local key = KEYS[1]',
+    'local now = tonumber(ARGV[1])',
+    'local window = tonumber(ARGV[2])',
+    'local limit = tonumber(ARGV[3])',
+    'local member = ARGV[4]',
+    "redis.call('ZREMRANGEBYSCORE', key, '-inf', now - window)",
+    "local count = redis.call('ZCARD', key)",
+    'if count >= limit then',
+    "  local oldest = redis.call('ZRANGE', key, 0, 0, 'WITHSCORES')",
+    '  local wait = window',
+    '  if oldest and oldest[2] then',
+    '    wait = math.max(1, tonumber(oldest[2]) + window - now)',
+    '  end',
+    '  return {0, count, wait}',
+    'end',
+    "redis.call('ZADD', key, now, member)",
+    "redis.call('PEXPIRE', key, window)",
+    'return {1, count + 1, window}',
+  ].join('\n');
+
+  // Give back the most recently held sliding-window slot without creating the key or touching TTL.
+  const SLIDING_RELEASE_LUA = [
+    '-- otp:sliding_release',
+    'local key = KEYS[1]',
+    "local top = redis.call('ZREVRANGE', key, 0, 0)",
+    'if top and top[1] then',
+    "  return redis.call('ZREM', key, top[1])",
     'end',
     'return 0',
   ].join('\n');
@@ -705,14 +750,31 @@ export function createUpstashStore({ url, token, fetchImpl = fetch, now = Date.n
     return { count, pttl: pttl > 0 ? pttl : windowMs };
   }
 
+  let slidingSeq = 0;
+
   async function checkRedisLimit(redisKey, { windowMs, limit }) {
-    const { count, pttl } = await atomicIncrWithExpiry(redisKey, windowMs);
-    if (count <= limit) return { allowed: true, used: count, limit };
+    const nowMs = now();
+    slidingSeq = (slidingSeq + 1) % 1_000_000;
+    const member = `${nowMs}:${slidingSeq}:${crypto.randomBytes(6).toString('hex')}`;
+    const res = await command([
+      'EVAL',
+      SLIDING_LIMIT_LUA,
+      '1',
+      `sw:${redisKey}`,
+      String(nowMs),
+      String(windowMs),
+      String(limit),
+      member,
+    ]);
+    const allowed = Number(Array.isArray(res) ? res[0] : 0) === 1;
+    const used = Number(Array.isArray(res) ? res[1] : 0);
+    const waitMs = Number(Array.isArray(res) ? res[2] : windowMs);
+    if (allowed) return { allowed: true, used, limit };
     return {
       allowed: false,
-      used: count,
+      used,
       limit,
-      retryAfterSec: Math.max(1, Math.ceil(pttl / 1000)),
+      retryAfterSec: Math.max(1, Math.ceil(Math.max(1, waitMs) / 1000)),
     };
   }
 
@@ -810,7 +872,7 @@ export function createUpstashStore({ url, token, fetchImpl = fetch, now = Date.n
     },
 
     async releaseRateLimit(bucketKey) {
-      await command(['EVAL', RELEASE_LUA, '1', bucketKey]);
+      await command(['EVAL', SLIDING_RELEASE_LUA, '1', `sw:${bucketKey}`]);
     },
 
     async checkSendLimit(key, opts) {
