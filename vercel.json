@@ -8,7 +8,9 @@
     }
   },
   "rewrites": [
+    { "source": "/studio", "destination": "/studio.html" },
     { "source": "/dashboard", "destination": "/dashboard.html" },
+    { "source": "/keys", "destination": "/keys.html" },
     { "source": "/login", "destination": "/login.html" },
     { "source": "/signup", "destination": "/signup.html" },
     { "source": "/health", "destination": "/api/index.js" },

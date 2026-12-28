@@ -106,25 +106,18 @@ function showSection(section) {
   $('disabledView').hidden = section !== 'disabled';
   $('loginView').hidden = section !== 'login';
 
-  const authed = section === 'messages' || section === 'directory' || section === 'workspace';
+  const authed = section === 'messages' || section === 'directory';
   $('dashShell').hidden = !authed;
   $('messagesView').hidden = section !== 'messages';
   $('directoryView').hidden = section !== 'directory';
-  $('saasWorkspace').hidden = section !== 'workspace';
 
   $('navMessages').classList.toggle('active', section === 'messages');
   $('navMailboxes').classList.toggle('active', section === 'directory');
-  $('navWorkspace').classList.toggle('active', section === 'workspace');
-  $('navWorkspace').hidden = !state.user;
+  if ($('navKeysLink')) $('navKeysLink').hidden = !state.user;
 
   if (section === 'directory') {
     $('dashHeading').textContent = 'Sender mailboxes';
     $('dashSub').textContent = 'Each sender email tracks its own isolated message counts and logs.';
-    $('clearSenderBtn').hidden = true;
-    $('activeSenderBadge').hidden = true;
-  } else if (section === 'workspace') {
-    $('dashHeading').textContent = 'Senders & API keys';
-    $('dashSub').textContent = 'Manage encrypted Google Workspace App Passwords and account-scoped API keys.';
     $('clearSenderBtn').hidden = true;
     $('activeSenderBadge').hidden = true;
   }
@@ -417,7 +410,7 @@ async function loadMessages({ showSkeleton = false } = {}) {
 
   if (logs.length === 0 && $('emptyStateText')) {
     $('emptyStateText').innerHTML = state.user
-      ? 'No messages logged for your account with these filters. Send a code with your <code>X-API-Key</code> header or use Senders &amp; keys to send a test code.'
+      ? 'No messages logged for your account with these filters. Send a code with your <code>X-API-Key</code> header or send a live test from <a href="/keys">Senders &amp; Keys</a>.'
       : 'No messages logged with these filters. Send a code via <code>POST /otp/send</code> or reset your filters.';
   }
 
@@ -533,7 +526,7 @@ function renderDirectory() {
   grid.hidden = count === 0;
   if ($('dirEmptyMsg')) {
     $('dirEmptyMsg').innerHTML = state.user
-      ? 'Signed in as a hosted user. Send an OTP with your <code>X-API-Key</code> header (or from Senders &amp; keys) and its mailbox will appear here.'
+      ? 'Send an OTP with your <code>X-API-Key</code> header (or run a quick test in <a href="/keys">Senders &amp; Keys</a>) and its mailbox will appear here.'
       : 'Once a backend sends an OTP through <code>POST /otp/send</code>, its <code>smtp_user</code> mailbox appears here.';
   }
   if (count === 0) return;
@@ -1015,14 +1008,12 @@ async function enterDashboard() {
 // ---------- Event listeners ----------
 $('navMessages').addEventListener('click', () => openMessages({ sender: state.activeSender }));
 $('navMailboxes').addEventListener('click', () => openDirectory());
-$('navWorkspace').addEventListener('click', () => openWorkspace());
 $('clearSenderBtn').addEventListener('click', () => openMessages({ sender: '' }));
 
 $('retryBtn').addEventListener('click', () => {
   showDashError('');
   if (state.section === 'messages') loadMessages({ showSkeleton: true });
   else if (state.section === 'directory') loadDirectory();
-  else if (state.section === 'workspace') loadSaasResources();
 });
 
 $('loginForm').addEventListener('submit', async (e) => {

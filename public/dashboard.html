@@ -18,8 +18,9 @@
           </a>
           <nav class="nav" aria-label="Primary">
             <a href="/" class="nav-link">Overview</a>
-            <a href="/#studio" class="nav-link">Templates</a>
+            <a href="/studio" class="nav-link">Templates</a>
             <a href="/dashboard" class="nav-link active">Logs</a>
+            <a href="/keys" class="nav-link" id="navKeysLink" hidden>Senders &amp; Keys</a>
           </nav>
         </div>
         <div class="top-right">
@@ -101,7 +102,7 @@
           </div>
         </div>
 
-        <nav class="sub-tabs" aria-label="Dashboard sections">
+        <nav class="sub-tabs" aria-label="Logs views">
           <button type="button" class="sub-tab active" id="navMessages">
             <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#icon-list"></use></svg>
             <span>Recent messages</span>
@@ -109,10 +110,6 @@
           <button type="button" class="sub-tab" id="navMailboxes">
             <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#icon-inbox"></use></svg>
             <span>Sender mailboxes</span>
-          </button>
-          <button type="button" class="sub-tab" id="navWorkspace" hidden>
-            <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#icon-key"></use></svg>
-            <span>Senders &amp; keys</span>
           </button>
         </nav>
 
@@ -214,7 +211,7 @@
               <p id="emptyStateText">Send a code through <code>POST /otp/send</code> or reset your current filters.</p>
               <div class="actions">
                 <button type="button" class="secondary small-btn" id="resetFiltersBtn">Reset filters</button>
-                <a href="/#studio" class="primary small-btn btn-link">Open template studio</a>
+                <a href="/studio" class="primary small-btn btn-link">Open template studio</a>
               </div>
             </div>
             <div class="pager" id="pager" hidden>
@@ -252,70 +249,9 @@
               Once a backend sends an OTP through <code>POST /otp/send</code>, its <code>smtp_user</code> mailbox appears here.
             </p>
             <div class="actions">
-              <a href="/#studio" class="primary small-btn btn-link">Open template studio</a>
+              <a href="/studio" class="primary small-btn btn-link">Open template studio</a>
             </div>
           </section>
-        </section>
-
-        <!-- Section 3: SaaS Senders & API Keys (shown only when signed in as a SaaS user) -->
-        <section id="saasWorkspace" hidden>
-          <div class="saas-panel">
-            <div class="card saas-box">
-              <h3>Saved sender emails</h3>
-              <p class="muted small">App passwords are encrypted with AES-256-GCM and never displayed again.</p>
-              <form id="addSenderForm" class="inline-form">
-                <input id="newSenderEmail" type="email" required placeholder="no-reply@yourdomain.com" aria-label="Sender email" />
-                <input id="newSenderPass" type="password" required placeholder="16-letter App Password" autocomplete="new-password" aria-label="Google App Password" />
-                <button type="submit" class="primary small-btn">Save sender</button>
-              </form>
-              <p id="senderFormMsg" class="field-error" role="alert"></p>
-              <ul id="savedSendersList" class="resource-list"></ul>
-
-              <form id="quickTestForm" class="inline-form test-send-form" hidden>
-                <select id="testSenderSelect" aria-label="Choose saved sender"></select>
-                <input id="testRecipient" type="email" required placeholder="recipient@example.com" aria-label="Test recipient email" />
-                <button type="submit" class="secondary small-btn" id="quickTestBtn">
-                  <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#icon-send"></use></svg>
-                  <span>Send test code</span>
-                </button>
-              </form>
-              <p id="quickTestMsg" class="small muted" role="status"></p>
-
-              <!-- #6 Inline Test Code Verify Box (appears right after Send test code succeeds) -->
-              <form id="quickVerifyForm" class="quick-verify-box" hidden>
-                <div class="quick-verify-head">
-                  <strong>Verify the 6-digit code from your inbox</strong>
-                  <span class="muted small" id="quickVerifyTarget"></span>
-                </div>
-                <div class="inline-form">
-                  <input id="quickVerifyCode" type="text" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required placeholder="123456" autocomplete="one-time-code" class="mono-input" aria-label="6-digit OTP code" />
-                  <button type="submit" class="primary small-btn" id="quickVerifyBtn">Verify code</button>
-                </div>
-                <p id="quickVerifyMsg" class="small muted" role="status"></p>
-              </form>
-            </div>
-
-            <div class="card saas-box">
-              <h3>API keys</h3>
-              <p class="muted small">Pass in <code>X-API-Key</code> to scope logs and saved senders to your account.</p>
-              <form id="addKeyForm" class="inline-form">
-                <input id="newKeyName" type="text" required placeholder="Production backend" aria-label="API key name" />
-                <button type="submit" class="primary small-btn">Create key</button>
-              </form>
-              <p id="keyFormMsg" class="field-error" role="alert"></p>
-              <div id="newKeyBanner" class="callout info" hidden>
-                <div class="key-banner-row">
-                  <strong>Copy this key now. It will not be shown again.</strong>
-                  <div class="actions">
-                    <button type="button" class="secondary tiny-btn" id="copyNewKeyBtn">Copy key</button>
-                    <button type="button" class="ghost tiny-btn" id="dismissKeyBtn">Dismiss</button>
-                  </div>
-                </div>
-                <code id="newKeyValue" class="key-value"></code>
-              </div>
-              <ul id="apiKeysList" class="resource-list"></ul>
-            </div>
-          </div>
         </section>
       </div>
     </main>

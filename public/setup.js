@@ -754,38 +754,6 @@ document.querySelectorAll('.tab').forEach((tab) =>
   }),
 );
 
-// ---------- Active nav scroll-spy (Overview <-> Templates) ----------
-function setActiveHomeNav(section) {
-  $('navOverviewLink')?.classList.toggle('active', section === 'overview');
-  $('navTemplatesLink')?.classList.toggle('active', section === 'templates');
-}
-
-function syncHomeNavFromScroll() {
-  const studio = $('studio');
-  if (!studio) return;
-  const inStudio = studio.getBoundingClientRect().top <= 140;
-  setActiveHomeNav(inStudio ? 'templates' : 'overview');
-}
-
-$('navOverviewLink')?.addEventListener('click', (e) => {
-  if (window.location.pathname === '/') {
-    e.preventDefault();
-    if (window.location.hash) window.history.replaceState({}, '', '/');
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-    setActiveHomeNav('overview');
-  }
-});
-
-$('navTemplatesLink')?.addEventListener('click', () => setActiveHomeNav('templates'));
-window.addEventListener('hashchange', () => {
-  if (window.location.hash === '#studio' || window.location.hash === '#connect') {
-    setActiveHomeNav('templates');
-  } else {
-    syncHomeNavFromScroll();
-  }
-});
-window.addEventListener('scroll', syncHomeNavFromScroll, { passive: true });
-
 $('topLogoutBtn')?.addEventListener('click', async () => {
   const btn = $('topLogoutBtn');
   btn.disabled = true;
@@ -947,171 +915,8 @@ $('dnsForm')?.addEventListener('submit', async (e) => {
   }
 });
 
-// ---------- #1 Interactive Hero OTP Playground ----------
-(() => {
-  const sendBtn = $('pgSendBtn');
-  if (!sendBtn) return;
-  const wrongBtn = $('pgWrongBtn');
-  const autofillBtn = $('pgAutofillBtn');
-  const useCodeBtn = $('pgUseCodeBtn');
-  const toastEl = $('pgToast');
-  const codeDisplay = $('pgCodeDisplay');
-  const timerEl = $('pgTimer');
-  const attemptsEl = $('pgAttempts');
-  const hintEl = $('pgHint');
-  const feedbackEl = $('pgFeedback');
-  const boxesWrap = $('pgOtpBoxes');
-  const boxes = Array.from(boxesWrap.querySelectorAll('.otp-box'));
-
-  let activeCode = '';
-  let attempts = 0;
-  let remainingSec = 300;
-  let timerId = null;
-  let clearWrongTimerId = null;
-
-  const nowTime = () => new Date().toTimeString().slice(0, 8);
-
-  function setStep(num, cls, timeText, labelText) {
-    const step = $(`pgStep${num}`);
-    if (!step) return;
-    step.className = `pg-step${cls ? ` ${cls}` : ''}`;
-    if (timeText !== undefined) $(`pgTime${num}`).textContent = timeText;
-    if (labelText !== undefined && num === 3) $('pgStep3Label').textContent = labelText;
-  }
-
-  function showPgFeedback(msg, ok) {
-    feedbackEl.hidden = false;
-    feedbackEl.textContent = msg;
-    feedbackEl.className = `pg-feedback ${ok ? 'ok' : 'err'}`;
-  }
-
-  function startSandbox() {
-    activeCode = String(Math.floor(100000 + Math.random() * 900000));
-    attempts = 0;
-    remainingSec = 300;
-    clearInterval(timerId);
-    clearTimeout(clearWrongTimerId);
-
-    codeDisplay.textContent = activeCode;
-    timerEl.textContent = '05:00';
-    toastEl.hidden = false;
-    feedbackEl.hidden = true;
-    attemptsEl.textContent = '0 / 5 attempts';
-    hintEl.textContent = 'Enter the 6-digit code below (or test wrong guesses & auto-fill).';
-    wrongBtn.disabled = false;
-    autofillBtn.disabled = false;
-
-    boxes.forEach((b) => {
-      b.disabled = false;
-      b.value = '';
-      b.className = 'otp-box';
-    });
-    boxes[0].focus();
-
-    setStep(1, 'active', nowTime());
-    setStep(2, '', '…');
-    setStep(3, '', '—', 'Pending verification');
-
-    setTimeout(() => setStep(2, 'active', nowTime()), 360);
-
-    timerId = setInterval(() => {
-      remainingSec = Math.max(0, remainingSec - 1);
-      const m = String(Math.floor(remainingSec / 60)).padStart(2, '0');
-      const s = String(remainingSec % 60).padStart(2, '0');
-      timerEl.textContent = `${m}:${s}`;
-      if (remainingSec === 0) {
-        clearInterval(timerId);
-        boxes.forEach((b) => (b.disabled = true));
-        setStep(3, 'err', nowTime(), 'Expired');
-        showPgFeedback('Invalid or expired OTP — 5-minute TTL elapsed.', false);
-      }
-    }, 1000);
-  }
-
-  function evaluateBoxes() {
-    const val = boxes.map((b) => b.value).join('');
-    if (val.length < 6) return;
-    clearTimeout(clearWrongTimerId);
-    if (val === activeCode) {
-      clearInterval(timerId);
-      boxes.forEach((b) => {
-        b.disabled = true;
-        b.className = 'otp-box is-ok';
-      });
-      wrongBtn.disabled = true;
-      autofillBtn.disabled = true;
-      showPgFeedback('Verified! Challenge consumed atomically (single-use).', true);
-      setStep(3, 'ok', nowTime(), 'Verified');
-    } else {
-      attempts += 1;
-      attemptsEl.textContent = `${attempts} / 5 attempts`;
-      boxesWrap.classList.remove('shake');
-      void boxesWrap.offsetWidth;
-      boxesWrap.classList.add('shake');
-      boxes.forEach((b) => (b.className = 'otp-box is-err'));
-      if (attempts >= 5) {
-        clearInterval(timerId);
-        boxes.forEach((b) => (b.disabled = true));
-        wrongBtn.disabled = true;
-        autofillBtn.disabled = true;
-        showPgFeedback('Invalid or expired OTP — challenge destroyed after 5 failed attempts.', false);
-        setStep(3, 'err', nowTime(), 'Exhausted');
-      } else {
-        showPgFeedback('Invalid or expired OTP — generic 400 error (no remaining guesses leaked).', false);
-        clearWrongTimerId = setTimeout(() => {
-          boxes.forEach((b) => {
-            b.value = '';
-            b.className = 'otp-box';
-          });
-          boxes[0].focus();
-        }, 420);
-      }
-    }
-  }
-
-  boxes.forEach((box, idx) => {
-    box.addEventListener('input', () => {
-      box.value = box.value.replace(/\D/g, '').slice(0, 1);
-      if (box.value && idx < 5) boxes[idx + 1].focus();
-      evaluateBoxes();
-    });
-    box.addEventListener('keydown', (e) => {
-      if (e.key === 'Backspace' && !box.value && idx > 0) boxes[idx - 1].focus();
-    });
-    box.addEventListener('paste', (e) => {
-      const digits = (e.clipboardData?.getData('text') || '').replace(/\D/g, '').slice(0, 6);
-      if (digits.length > 1) {
-        e.preventDefault();
-        boxes.forEach((b, i) => (b.value = digits[i] || ''));
-        evaluateBoxes();
-      }
-    });
-  });
-
-  const fillCorrect = () => {
-    if (!activeCode) return;
-    boxes.forEach((b, i) => (b.value = activeCode[i]));
-    evaluateBoxes();
-  };
-
-  sendBtn.addEventListener('click', startSandbox);
-  autofillBtn.addEventListener('click', fillCorrect);
-  useCodeBtn.addEventListener('click', fillCorrect);
-  wrongBtn.addEventListener('click', () => {
-    if (!activeCode) return;
-    const wrong = activeCode === '000000' ? '111111' : '000000';
-    boxes.forEach((b, i) => (b.value = wrong[i]));
-    evaluateBoxes();
-  });
-})();
-
-// ---------- Init ----------
+// ---------- Init (/studio) ----------
 (async () => {
-  if (window.location.hash === '#studio' || window.location.hash === '#connect') {
-    setActiveHomeNav('templates');
-  } else {
-    syncHomeNavFromScroll();
-  }
   const [res, dashRes] = await Promise.all([api('/api/state'), api('/api/dashboard/status')]);
   if (!res.ok) {
     showStudioError(res.data?.error || 'Could not load template defaults from /api/state.');
@@ -1121,18 +926,20 @@ $('dnsForm')?.addEventListener('submit', async (e) => {
       dashRes.data.enabled && (!dashRes.data.requiresAuth || dashRes.data.authenticated),
     );
     if ($('navLogsLink')) $('navLogsLink').hidden = !canViewLogs;
-    if ($('heroLogsBtn')) $('heroLogsBtn').hidden = !canViewLogs;
     if (dashRes.data.user) {
       state.signedInUser = dashRes.data.user.email;
+      if ($('navKeysLink')) $('navKeysLink').hidden = false;
+      if ($('studioKeysBtn')) $('studioKeysBtn').hidden = false;
       if ($('topUserPill')) {
         $('topUserPill').textContent = dashRes.data.user.email;
         $('topUserPill').hidden = false;
       }
       if ($('topLogoutBtn')) $('topLogoutBtn').hidden = false;
       if ($('topSignIn')) $('topSignIn').hidden = true;
+      if ($('topGetStarted')) $('topGetStarted').hidden = true;
       const hint = $('apiKeyHint');
       if (hint) {
-        hint.innerHTML = `Signed in as <strong>${dashRes.data.user.email}</strong>. Include <code>X-API-Key</code> in your backend calls (create a key in <a href="/dashboard">/dashboard</a>) so sent codes appear in your account logs.`;
+        hint.innerHTML = `Signed in as <strong>${dashRes.data.user.email}</strong>. Create or copy your <code>X-API-Key</code> directly in <a href="/keys">Senders &amp; Keys →</a>`;
       }
     } else if (dashRes.data.authenticated && dashRes.data.requiresAuth) {
       if ($('topUserPill')) {
@@ -1141,8 +948,10 @@ $('dnsForm')?.addEventListener('submit', async (e) => {
       }
       if ($('topLogoutBtn')) $('topLogoutBtn').hidden = false;
       if ($('topSignIn')) $('topSignIn').hidden = true;
-    } else if (dashRes.data.authEnabled && $('topSignIn')) {
-      $('topSignIn').hidden = false;
+      if ($('topGetStarted')) $('topGetStarted').hidden = true;
+    } else if (dashRes.data.authEnabled) {
+      if ($('topSignIn')) $('topSignIn').hidden = false;
+      if ($('topGetStarted')) $('topGetStarted').hidden = false;
     }
   }
   if (res.ok && res.data.template) {
@@ -1151,14 +960,6 @@ $('dnsForm')?.addEventListener('submit', async (e) => {
     state.defaultCustomHtml = res.data.defaultCustomHtml || '';
     if (res.data.policy) {
       state.policy = res.data.policy;
-      const limitEl = $('limitPersonalGmail');
-      if (limitEl) {
-        limitEl.textContent = res.data.policy.requireBusinessGmail
-          ? 'Blocked (Google Workspace required)'
-          : res.data.policy.personalGmailDailyLimit > 0
-            ? `${res.data.policy.personalGmailDailyLimit} / 24h on this server`
-            : 'Uncapped in dev (blocked in prod)';
-      }
     }
   }
   state.selectedTemplateId = state.defaults.templateId || 'minimal-light';

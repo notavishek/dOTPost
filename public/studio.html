@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Template Studio — dOTPost</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="/setup.js" defer></script>
+  </head>
+  <body>
+    <header class="top">
+      <div class="wrap top-bar">
+        <div class="top-left">
+          <a href="/" class="brand" aria-label="dOTPost home">
+            <img src="/logo.png" alt="dOTPost" class="brand-logo" width="106" height="24" />
+          </a>
+          <nav class="nav" aria-label="Primary">
+            <a href="/" class="nav-link">Overview</a>
+            <a href="/studio" class="nav-link active">Templates</a>
+            <a href="/dashboard" class="nav-link" id="navLogsLink" hidden>Logs</a>
+            <a href="/keys" class="nav-link" id="navKeysLink" hidden>Senders &amp; Keys</a>
+          </nav>
+        </div>
+        <div class="top-right">
+          <span class="nav-pill" id="topUserPill" hidden></span>
+          <a href="/login" class="ghost small-btn" id="topSignIn" hidden>Sign in</a>
+          <a href="/signup" class="primary small-btn" id="topGetStarted" hidden>Get started</a>
+          <button type="button" class="ghost small-btn" id="topLogoutBtn" hidden>Sign out</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="wrap page-main">
+      <div class="banner err" id="studioError" role="alert" hidden></div>
+
+      <section class="studio-page-head" aria-labelledby="studioTitle">
+        <div>
+          <h1 id="studioTitle">Template studio</h1>
+          <p class="muted">Choose a template, inspect deliverability and domain DNS, and copy ready-to-run backend code.</p>
+        </div>
+        <div class="actions">
+          <a href="/keys" class="secondary small-btn btn-link" id="studioKeysBtn" hidden>Manage Senders &amp; API keys</a>
+          <a href="#connect" class="primary small-btn btn-link">Jump to backend code</a>
+        </div>
+      </section>
+
+      <section class="studio-section-standalone" id="studio" aria-label="Template builder">
+        <div class="workbench">
+          <div class="workbench-controls">
+            <h2 class="pane-title">Sender accounts</h2>
+            <p class="muted small">Inputs stay in your browser. App Passwords are never redisplayed in plaintext.</p>
+
+            <div id="sendersList" class="senders-list"></div>
+            <button type="button" class="secondary small-btn add-sender-btn" id="addSenderBtn">Add sender email</button>
+
+            <div id="gmailCaution" class="banner warn">
+              <strong>Use Google Workspace for production:</strong> Personal <code>@gmail.com</code> accounts face ~100/day external SMTP limits (500/day web ceiling) and 12–24 hour lockouts (<code>550 5.4.5</code>) when exceeded.
+            </div>
+
+            <details class="help">
+              <summary>How to create a Google App Password</summary>
+              <ol>
+                <li>Enable 2-Step Verification at <a href="https://myaccount.google.com/security" target="_blank" rel="noopener noreferrer">myaccount.google.com/security</a>.</li>
+                <li>Open <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer">myaccount.google.com/apppasswords</a>.</li>
+                <li>Create a password for <img src="/logo.png" alt="dOTPost" class="inline-logo inline-logo-sm" /> and place the 16 letters into your backend <code>.env</code> or <a href="/keys">Senders &amp; Keys</a>.</li>
+              </ol>
+            </details>
+
+            <label for="apiKeyInput">API key <span class="muted small">(optional — required for hosted account logs)</span></label>
+            <input id="apiKeyInput" type="password" placeholder="otp_live_…" autocomplete="off" />
+            <p class="muted small" id="apiKeyHint">Leave empty for local self-hosted mode. Hosted accounts create keys in <a href="/keys">Senders &amp; Keys</a>.</p>
+
+            <hr class="pane-divider" />
+
+            <div class="tpl-heading-row">
+              <h2 class="pane-title">Template and wording</h2>
+              <button type="button" class="ghost tiny-btn" id="surpriseTplBtn" title="Pick a random built-in template">Surprise me</button>
+            </div>
+            <div class="mode-switch" role="tablist" aria-label="Template mode">
+              <button type="button" role="tab" class="mode-btn active" id="modePreset" data-mode="preset" aria-selected="true">Built-in (12)</button>
+              <button type="button" role="tab" class="mode-btn" id="modeCustom" data-mode="custom" aria-selected="false">Custom HTML</button>
+            </div>
+
+            <div id="presetPanel">
+              <div id="templateGrid" class="tpl-grid" role="radiogroup" aria-label="Email templates"></div>
+              <p class="muted small tpl-kb-hint">Tip: focus a template and use <code>←</code> <code>→</code> keys to browse.</p>
+            </div>
+
+            <div id="customPanel" hidden>
+              <label for="customHtml">Custom HTML <span class="muted small">(must include <code>{code}</code>)</span></label>
+              <textarea id="customHtml" rows="8" maxlength="10000" spellcheck="false" class="mono-input"></textarea>
+              <p class="field-error" data-error="customHtml" role="alert"></p>
+              <div class="helper-row">
+                <span class="muted small">Placeholders: <code>{code}</code> <code>{app}</code> <code>{message}</code> <code>{footer}</code></span>
+                <button type="button" class="link inline-link" id="loadStarterHtml">Load starter HTML</button>
+              </div>
+              <p class="muted small">Sanitized server-side with a strict allowlist. Links and images are stripped by default.</p>
+            </div>
+
+            <label for="appName">App name</label>
+            <input id="appName" type="text" maxlength="50" placeholder="MyApp" />
+            <p class="field-error" data-error="appName" role="alert"></p>
+
+            <label for="subject">Subject</label>
+            <input id="subject" type="text" maxlength="150" />
+            <p class="field-error" data-error="subject" role="alert"></p>
+
+            <label for="message">Message</label>
+            <textarea id="message" rows="3" maxlength="1000"></textarea>
+            <p class="field-error" data-error="message" role="alert"></p>
+
+            <label for="footer">Footer</label>
+            <textarea id="footer" rows="2" maxlength="500"></textarea>
+            <p class="field-error" data-error="footer" role="alert"></p>
+
+            <label for="tags">Tags <span class="muted small">(comma-separated, optional)</span></label>
+            <input id="tags" type="text" maxlength="160" placeholder="login, prod" />
+            <p class="field-error" data-error="tags" role="alert"></p>
+
+            <button type="button" class="link" id="resetTemplate">Reset template and wording</button>
+          </div>
+
+          <aside class="workbench-preview">
+            <div class="preview-sticky">
+              <div class="preview-head">
+                <div class="preview-head-left">
+                  <h2 class="pane-title">Live preview</h2>
+                  <span id="pvTemplateBadge" class="pill">Clean Minimal</span>
+                </div>
+                <div class="preview-controls">
+                  <div class="vp-switch" role="group" aria-label="Preview width">
+                    <button type="button" class="vp-btn active" id="pvDesktopBtn" aria-pressed="true">Desktop</button>
+                    <button type="button" class="vp-btn" id="pvMobileBtn" aria-pressed="false">360px</button>
+                  </div>
+                  <button type="button" class="ghost tiny-btn" id="pvDarkBtn" aria-pressed="false">Dark inbox</button>
+                </div>
+              </div>
+              <div class="preview-viewport" id="pvViewport">
+                <div class="preview-frame" id="pvFrame">
+                  <div class="mail-meta">
+                    <div><span>From</span> <b id="pvFrom">Loading…</b></div>
+                    <div><span>Subject</span> <b id="pvSubject">Loading…</b></div>
+                  </div>
+                  <iframe id="pvBody" title="Email preview" sandbox=""></iframe>
+                </div>
+              </div>
+              <p class="muted small">Rendered via <code>POST /api/preview</code> with sample code <code>482917</code>.</p>
+              <div class="xray-panel" id="pvDeliverability" hidden>
+                <button type="button" class="xray-toggle" id="pvXrayToggle" aria-expanded="false" aria-controls="pvXrayBody">
+                  <span id="pvDeliverabilityText">Deliverability X-Ray</span>
+                  <span class="xray-right">
+                    <span class="deliverability-grade" id="pvDeliverabilityGrade">Grade A (100/100)</span>
+                    <span class="xray-caret" id="pvXrayCaret" aria-hidden="true">Inspect</span>
+                  </span>
+                </button>
+                <div class="xray-body" id="pvXrayBody" hidden>
+                  <ul class="xray-list" id="pvXrayList"></ul>
+                </div>
+              </div>
+            </div>
+          </aside>
+        </div>
+
+        <!-- Live Sender Domain DNS Inspector -->
+        <section class="dns-panel" id="dnsInspector" aria-labelledby="dnsTitle">
+          <div class="dns-head">
+            <div>
+              <h2 class="pane-title" id="dnsTitle">Sender domain DNS inspector</h2>
+              <p class="muted small connect-sub">Runs a live lookup for SPF, Google Workspace DKIM, and DMARC via <code>POST /api/deliverability/check</code>.</p>
+            </div>
+            <form class="dns-form" id="dnsForm">
+              <input id="dnsDomainInput" type="text" placeholder="yourdomain.com" aria-label="Sender domain to inspect" />
+              <button type="submit" class="primary small-btn" id="dnsCheckBtn">Inspect DNS</button>
+            </form>
+          </div>
+          <div class="dns-body" id="dnsResult" hidden>
+            <div class="dns-score-wrap">
+              <div class="dns-score-head">
+                <span class="dns-domain-label" id="dnsDomainLabel"></span>
+                <strong class="dns-score-val" id="dnsScoreVal">0 / 100</strong>
+              </div>
+              <div class="dns-meter">
+                <div class="dns-meter-fill" id="dnsMeterFill"></div>
+              </div>
+              <p class="muted small dns-summary" id="dnsSummary"></p>
+            </div>
+            <div class="dns-cards" id="dnsCards"></div>
+          </div>
+          <div class="banner err dns-error" id="dnsError" role="alert" hidden></div>
+        </section>
+
+        <!-- Unified Backend Integration Panel -->
+        <section class="connect-panel" id="connect" aria-labelledby="connectTitle">
+          <div class="connect-head">
+            <div>
+              <h2 class="pane-title" id="connectTitle">Backend integration</h2>
+              <p class="muted small connect-sub">Includes <code>challenge_id</code> handling, your template, and tags.</p>
+            </div>
+            <div class="connect-url-wrap">
+              <label for="serviceUrl">Service URL</label>
+              <input id="serviceUrl" type="url" />
+            </div>
+          </div>
+
+          <div class="connect-tabs">
+            <div class="tab-group" role="tablist" aria-label="Integration output">
+              <button type="button" role="tab" class="tab active" data-lang="node" aria-selected="true">Node.js</button>
+              <button type="button" role="tab" class="tab" data-lang="python" aria-selected="false">Python</button>
+              <button type="button" role="tab" class="tab" data-lang="curl" aria-selected="false">cURL</button>
+              <button type="button" role="tab" class="tab" data-lang="powershell" aria-selected="false">PowerShell</button>
+              <button type="button" role="tab" class="tab" data-lang="env" aria-selected="false">.env</button>
+            </div>
+            <button type="button" class="secondary small-btn copy" id="copySnippet">Copy snippet</button>
+          </div>
+
+          <pre class="connect-code"><code id="snippet"></code></pre>
+
+          <div class="connect-foot">
+            Call <code>/otp/send</code> and <code>/otp/verify</code> from your backend over HTTPS, never from browser JavaScript. Replace password placeholders in your own <code>.env</code>.
+          </div>
+        </section>
+      </section>
+    </main>
+  </body>
+</html>

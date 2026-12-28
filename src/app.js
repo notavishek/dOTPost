@@ -94,7 +94,9 @@ const readPublicFile = (name) => {
   }
 };
 const INDEX_HTML = readPublicFile('index.html');
+const STUDIO_HTML = readPublicFile('studio.html');
 const DASHBOARD_HTML = readPublicFile('dashboard.html');
+const KEYS_HTML = readPublicFile('keys.html');
 const LOGIN_HTML = readPublicFile('login.html');
 const SIGNUP_HTML = readPublicFile('signup.html');
 
@@ -1901,7 +1903,9 @@ export function createApp({
   };
 
   app.get('/', uiHeaders, servePage(INDEX_HTML, '/index.html'));
+  app.get('/studio', uiHeaders, servePage(STUDIO_HTML, '/studio.html'));
   app.get('/dashboard', uiHeaders, servePage(DASHBOARD_HTML, '/dashboard.html'));
+  app.get('/keys', uiHeaders, servePage(KEYS_HTML, '/keys.html'));
   app.get('/login', uiHeaders, servePage(LOGIN_HTML, '/login.html'));
   app.get('/signup', uiHeaders, servePage(SIGNUP_HTML, '/signup.html'));
   app.use(uiHeaders, express.static(PUBLIC_DIR));
