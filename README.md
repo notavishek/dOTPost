@@ -9,7 +9,7 @@ A free, open-source **Email OTP (One-Time Password) verification microservice** 
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-20.12+-green.svg)](https://nodejs.org)
-[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fnotavishek%2FOTP-service&env=OTP_SECRET,DASHBOARD_PASSWORD,JWT_SECRET,ENCRYPTION_KEY,UPSTASH_REDIS_REST_URL,UPSTASH_REDIS_REST_TOKEN,DATABASE_URL,REQUIRE_BUSINESS_GMAIL,PERSONAL_GMAIL_DAILY_LIMIT,TRACK_OPENS)
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fnotavishek%2FdOTPost&env=OTP_SECRET,DASHBOARD_PASSWORD,JWT_SECRET,ENCRYPTION_KEY,UPSTASH_REDIS_REST_URL,UPSTASH_REDIS_REST_TOKEN,DATABASE_URL,REQUIRE_BUSINESS_GMAIL,PERSONAL_GMAIL_DAILY_LIMIT,TRACK_OPENS)
 
 ---
 
@@ -73,8 +73,8 @@ See [docs/DNS_DELIVERABILITY.md](docs/DNS_DELIVERABILITY.md) for the full checkl
 ### Run Directly with Node.js (>= 20.12)
 
 ```bash
-git clone https://github.com/notavishek/OTP-service.git
-cd OTP-service
+git clone https://github.com/notavishek/dOTPost.git
+cd dOTPost
 cp .env.example .env
 # Edit .env: set OTP_SECRET, DASHBOARD_PASSWORD, JWT_SECRET, ENCRYPTION_KEY, TRACK_OPENS=false
 npm install

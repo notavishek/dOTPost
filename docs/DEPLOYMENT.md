@@ -9,8 +9,8 @@ One codebase supports both **Open-Source Self-Hosted** and **Vercel-Managed SaaS
 ### Option 1: Direct Node.js (>= 20.12)
 
 ```bash
-git clone https://github.com/notavishek/OTP-service.git
-cd OTP-service
+git clone https://github.com/notavishek/dOTPost.git
+cd dOTPost
 cp .env.example .env
 # Generate secrets: openssl rand -hex 32 (for OTP_SECRET, JWT_SECRET, ENCRYPTION_KEY)
 # Set DASHBOARD_PASSWORD and TRACK_OPENS=false
