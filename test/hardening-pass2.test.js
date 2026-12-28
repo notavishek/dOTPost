@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
+import fs from 'node:fs';
 import * as appModule from '../src/app.js';
 import { createMemoryStore } from '../src/store.js';
 
@@ -562,4 +563,10 @@ test('/auth/verify-email/* uses challenge_id with attempt limit and returns one 
   });
   assert.equal(replayRes.status, 400);
   assert.deepEqual(await replayRes.json(), missingBody);
+});
+
+test('package.json does not include unused express-rate-limit dependency', () => {
+  const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  assert.equal(pkg.dependencies?.['express-rate-limit'], undefined);
+  assert.equal(pkg.devDependencies?.['express-rate-limit'], undefined);
 });
