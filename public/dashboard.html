@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>dOTPost — Message Logs</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/dashboard.css" />
+    <script src="/dashboard.js" defer></script>
+  </head>
+  <body>
+    <header class="top">
+      <div class="wrap top-bar">
+        <div class="top-left">
+          <a href="/" class="brand" aria-label="dOTPost home">
+            <img src="/logo.png" alt="dOTPost" class="brand-logo" width="106" height="24" />
+          </a>
+          <nav class="nav" aria-label="Primary">
+            <a href="/" class="nav-link">Overview</a>
+            <a href="/#studio" class="nav-link">Templates</a>
+            <a href="/dashboard" class="nav-link active">Logs</a>
+          </nav>
+        </div>
+        <div class="top-right">
+          <span class="nav-pill" id="navModePill">Loading…</span>
+          <a href="/login" class="ghost small-btn" id="navLogin" hidden>Sign in</a>
+          <button type="button" class="ghost small-btn" id="logoutBtn" hidden>Sign out</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="wrap page-main">
+      <!-- Initial loading state -->
+      <section class="card" id="bootLoading" aria-live="polite">
+        <p class="muted small">Checking dashboard session and loading message logs…</p>
+        <span class="skeleton skeleton-w-lg"></span>
+      </section>
+
+      <!-- Shared error / rate-limit banner -->
+      <div class="banner err" id="dashError" role="alert" hidden>
+        <div class="banner-row">
+          <span id="dashErrorText"></span>
+          <button type="button" class="secondary small-btn" id="retryBtn">Retry</button>
+        </div>
+      </div>
+
+      <!-- Disabled state -->
+      <section class="card auth-card" id="disabledView" hidden>
+        <h2>Message logs are disabled</h2>
+        <p class="muted small">
+          Public deployments disable logs until protected by a password. Add this environment variable and restart:
+        </p>
+        <pre class="disabled-code"><code>DASHBOARD_PASSWORD=choose-a-strong-password</code></pre>
+      </section>
+
+      <!-- Login state -->
+      <section class="card auth-card" id="loginView" hidden>
+        <div class="auth-brand">
+          <img src="/logo.png" alt="dOTPost" class="auth-logo" width="132" height="30" />
+        </div>
+        <h2>Sign in to message logs</h2>
+        <div id="saasAuthLinks" class="saas-auth-box" hidden>
+          <p class="muted small">Hosted account? Sign in to view your account's senders, API keys, and message logs.</p>
+          <div class="actions auth-actions">
+            <a href="/login" class="primary btn-link">Sign in with account</a>
+            <a href="/signup" class="secondary btn-link">Create account</a>
+          </div>
+        </div>
+        <div id="adminLoginBox">
+          <p class="muted small">Self-hosted admin: enter your <code>DASHBOARD_PASSWORD</code> to view logs.</p>
+          <form id="loginForm">
+            <label for="dashPass">Dashboard password</label>
+            <input id="dashPass" type="password" required autocomplete="current-password" placeholder="Enter dashboard password" />
+            <p id="loginError" class="field-error" role="alert"></p>
+            <div class="actions auth-actions">
+              <button type="submit" class="primary" id="loginBtn">Sign in to logs</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- Authenticated Dashboard Shell -->
+      <div id="dashShell" hidden>
+        <div class="dash-header">
+          <div>
+            <h1 id="dashHeading">Message logs</h1>
+            <p id="dashSub">Select any row to inspect its delivery trace and redacted email preview.</p>
+          </div>
+          <div class="actions">
+            <button type="button" class="ghost small-btn" id="clearSenderBtn" hidden>
+              <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#icon-arrow-left"></use></svg>
+              <span>All senders</span>
+            </button>
+            <span class="sender-type-badge" id="activeSenderBadge" hidden></span>
+          </div>
+        </div>
+
+        <nav class="sub-tabs" aria-label="Dashboard sections">
+          <button type="button" class="sub-tab active" id="navMessages">
+            <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#icon-list"></use></svg>
+            <span>Recent messages</span>
+          </button>
+          <button type="button" class="sub-tab" id="navMailboxes">
+            <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#icon-inbox"></use></svg>
+            <span>Sender mailboxes</span>
+          </button>
+          <button type="button" class="sub-tab" id="navWorkspace" hidden>
+            <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#icon-key"></use></svg>
+            <span>Senders &amp; keys</span>
+          </button>
+        </nav>
+
+        <!-- Section 1: Recent Messages -->
+        <section id="messagesView" hidden>
+          <section class="stats-grid" aria-label="Message counts">
+            <div class="stat-card">
+              <span class="stat-label">Total logged</span>
+              <strong class="stat-value" id="statTotal">0</strong>
+            </div>
+            <div class="stat-card">
+              <span class="stat-label">Accepted by Gmail</span>
+              <strong class="stat-value" id="statSent">0</strong>
+            </div>
+            <div class="stat-card">
+              <span class="stat-label">Opened / proxy</span>
+              <strong class="stat-value" id="statOpened">0</strong>
+            </div>
+            <div class="stat-card">
+              <span class="stat-label">Verified</span>
+              <strong class="stat-value ok" id="statVerified">0</strong>
+            </div>
+            <div class="stat-card">
+              <span class="stat-label">Failed / locked</span>
+              <strong class="stat-value err" id="statFailed">0</strong>
+            </div>
+          </section>
+
+          <section class="toolbar" aria-label="Log filters">
+            <div class="log-count" id="logCount">0 messages</div>
+            <div class="toolbar-controls">
+              <select id="senderSwitcher" aria-label="Filter by sender email">
+                <option value="">All senders</option>
+              </select>
+              <input id="searchInput" type="search" placeholder="Search subject, recipient, sender" aria-label="Search logs" />
+              <input id="tagInput" type="search" placeholder="Tag…" aria-label="Filter by tag" />
+              <select id="statusFilter" aria-label="Filter by status">
+                <option value="all">All statuses</option>
+                <option value="Sent">Accepted by Gmail</option>
+                <option value="opened-any">Opened / proxy</option>
+                <option value="Verified">Verified</option>
+                <option value="Failed">Failed</option>
+                <option value="Locked">Locked</option>
+                <option value="Expired">Expired</option>
+              </select>
+              <label class="auto-refresh">
+                <input type="checkbox" id="autoRefresh" checked />
+                <span>Auto-refresh</span>
+              </label>
+              <button type="button" class="secondary small-btn" id="refreshBtn">
+                <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#icon-refresh"></use></svg>
+                <span>Refresh logs</span>
+              </button>
+            </div>
+          </section>
+
+          <section class="logs-card">
+            <div class="table-wrap" id="logsTableWrap">
+              <table class="logs-table">
+                <thead>
+                  <tr>
+                    <th>Status</th>
+                    <th>Date</th>
+                    <th>Subject</th>
+                    <th>Recipient</th>
+                    <th>Sender</th>
+                    <th>Tags</th>
+                    <th class="col-eye">Trace</th>
+                  </tr>
+                </thead>
+                <tbody id="logsBody"></tbody>
+              </table>
+            </div>
+            <div id="emptyState" class="logs-empty" hidden>
+              <h3>No matching messages</h3>
+              <p id="emptyStateText">Send a code through <code>POST /otp/send</code> or reset your current filters.</p>
+              <div class="actions">
+                <button type="button" class="secondary small-btn" id="resetFiltersBtn">Reset filters</button>
+                <a href="/#studio" class="primary small-btn btn-link">Open template studio</a>
+              </div>
+            </div>
+            <div class="pager" id="pager" hidden>
+              <button type="button" class="ghost small-btn" id="prevBtn">
+                <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#icon-arrow-left"></use></svg>
+                <span>Previous</span>
+              </button>
+              <span id="pageInfo" class="muted small"></span>
+              <button type="button" class="ghost small-btn" id="nextBtn">
+                <span>Next</span>
+                <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#icon-arrow-right"></use></svg>
+              </button>
+            </div>
+          </section>
+        </section>
+
+        <!-- Section 2: Sender Mailboxes -->
+        <section id="directoryView" hidden>
+          <div class="toolbar">
+            <div class="muted small dir-sub" id="dirSub">Each sender email has its own isolated counts and log view.</div>
+            <div class="toolbar-controls">
+              <input id="dirSearch" type="search" placeholder="Find sender email…" aria-label="Search sender emails" />
+              <button type="button" class="secondary small-btn" id="dirRefreshBtn">
+                <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#icon-refresh"></use></svg>
+                <span>Refresh</span>
+              </button>
+            </div>
+          </div>
+
+          <section class="mailbox-list" id="senderGrid" aria-label="Sender mailboxes"></section>
+
+          <section class="card" id="dirEmpty" hidden>
+            <h3 class="empty-title">No sender mailboxes logged yet</h3>
+            <p class="muted small" id="dirEmptyMsg">
+              Once a backend sends an OTP through <code>POST /otp/send</code>, its <code>smtp_user</code> mailbox appears here.
+            </p>
+            <div class="actions">
+              <a href="/#studio" class="primary small-btn btn-link">Open template studio</a>
+            </div>
+          </section>
+        </section>
+
+        <!-- Section 3: SaaS Senders & API Keys (shown only when signed in as a SaaS user) -->
+        <section id="saasWorkspace" hidden>
+          <div class="saas-panel">
+            <div class="card saas-box">
+              <h3>Saved sender emails</h3>
+              <p class="muted small">App passwords are encrypted with AES-256-GCM and never displayed again.</p>
+              <form id="addSenderForm" class="inline-form">
+                <input id="newSenderEmail" type="email" required placeholder="no-reply@yourdomain.com" aria-label="Sender email" />
+                <input id="newSenderPass" type="password" required placeholder="16-letter App Password" autocomplete="new-password" aria-label="Google App Password" />
+                <button type="submit" class="primary small-btn">Save sender</button>
+              </form>
+              <p id="senderFormMsg" class="field-error" role="alert"></p>
+              <ul id="savedSendersList" class="resource-list"></ul>
+
+              <form id="quickTestForm" class="inline-form test-send-form" hidden>
+                <select id="testSenderSelect" aria-label="Choose saved sender"></select>
+                <input id="testRecipient" type="email" required placeholder="recipient@example.com" aria-label="Test recipient email" />
+                <button type="submit" class="secondary small-btn" id="quickTestBtn">
+                  <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#icon-send"></use></svg>
+                  <span>Send test code</span>
+                </button>
+              </form>
+              <p id="quickTestMsg" class="small muted" role="status"></p>
+            </div>
+
+            <div class="card saas-box">
+              <h3>API keys</h3>
+              <p class="muted small">Pass in <code>X-API-Key</code> to scope logs and saved senders to your account.</p>
+              <form id="addKeyForm" class="inline-form">
+                <input id="newKeyName" type="text" required placeholder="Production backend" aria-label="API key name" />
+                <button type="submit" class="primary small-btn">Create key</button>
+              </form>
+              <p id="keyFormMsg" class="field-error" role="alert"></p>
+              <div id="newKeyBanner" class="callout info" hidden>
+                <div class="key-banner-row">
+                  <strong>Copy this key now. It will not be shown again.</strong>
+                  <div class="actions">
+                    <button type="button" class="secondary tiny-btn" id="copyNewKeyBtn">Copy key</button>
+                    <button type="button" class="ghost tiny-btn" id="dismissKeyBtn">Dismiss</button>
+                  </div>
+                </div>
+                <code id="newKeyValue" class="key-value"></code>
+              </div>
+              <ul id="apiKeysList" class="resource-list"></ul>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <!-- Delivery Trace Drawer -->
+    <div id="detailModal" class="modal-backdrop" hidden>
+      <div class="modal-panel" id="detailPanel" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
+        <div class="modal-head">
+          <div>
+            <h2 id="detailTitle">Message details</h2>
+            <span id="detailBadge" class="ev-badge"></span>
+          </div>
+          <button type="button" class="ghost small-btn" id="closeModal">
+            <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#icon-close"></use></svg>
+            <span>Close</span>
+          </button>
+        </div>
+
+        <h3 class="detail-sub">Delivery trace</h3>
+        <ol class="delivery-trace" id="deliveryTrace"></ol>
+
+        <div id="trackingEventsSection" hidden>
+          <h3 class="detail-sub">Open-tracking events</h3>
+          <ol class="timeline" id="detailTimeline"></ol>
+        </div>
+
+        <h3 class="detail-sub">Message metadata</h3>
+        <dl class="detail-meta" id="detailMeta"></dl>
+
+        <h3 class="detail-sub">Rendered email preview <span class="muted small">(OTP code redacted)</span></h3>
+        <iframe id="detailPreview" title="Logged email preview" sandbox=""></iframe>
+        <p id="detailPreviewEmpty" class="preview-empty muted small" hidden>No email body was rendered because SMTP handoff failed before send.</p>
+      </div>
+    </div>
+  </body>
+</html>

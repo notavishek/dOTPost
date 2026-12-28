@@ -1,10 +1,16 @@
 import fs from 'node:fs';
-import { createApp } from './src/app.js';
+import {
+  DEFAULT_ACCOUNT_QUOTAS,
+  DEFAULT_GLOBAL_DAILY_LIMIT,
+  DEFAULT_PERSONAL_GMAIL_DAILY_LIMIT,
+  DEFAULT_RECIPIENT_SEND_LIMIT,
+  assertProductionEnv,
+  createApp,
+} from './src/app.js';
 import { DEFAULT_TEMPLATE, validateTemplate } from './src/email-template.js';
 import { createStoreFromEnv } from './src/store.js';
 
-// Load .env for local development only (Node >= 20.12). On Vercel/cloud hosts
-// env vars come from the dashboard.
+// Load .env for local / self-hosted runs (Node >= 20.12). On Vercel env vars come from Project Settings.
 if (!process.env.VERCEL && typeof process.loadEnvFile === 'function') {
   try {
     process.loadEnvFile();
@@ -12,6 +18,9 @@ if (!process.env.VERCEL && typeof process.loadEnvFile === 'function') {
     if (err.code !== 'ENOENT') throw err;
   }
 }
+
+// Fail cold on Vercel if required secrets (OTP_SECRET, DASHBOARD_PASSWORD) are missing.
+assertProductionEnv(process.env);
 
 let template = { ...DEFAULT_TEMPLATE };
 try {
@@ -29,18 +38,138 @@ try {
   }
 }
 
+const isProduction = Boolean(process.env.VERCEL || process.env.NODE_ENV === 'production');
+
+// Production default: Google Workspace (business domain) only unless explicitly opted out.
+const requireBusinessGmail =
+  process.env.REQUIRE_BUSINESS_GMAIL !== undefined
+    ? process.env.REQUIRE_BUSINESS_GMAIL === 'true'
+    : isProduction;
+
+const rawDailyLimit = process.env.PERSONAL_GMAIL_DAILY_LIMIT;
+const personalGmailDailyLimit =
+  rawDailyLimit !== undefined && rawDailyLimit !== '' && Number.isFinite(Number(rawDailyLimit))
+    ? Math.max(0, Number(rawDailyLimit))
+    : isProduction
+      ? 0
+      : DEFAULT_PERSONAL_GMAIL_DAILY_LIMIT;
+
+// Primary-inbox default: no open-tracking pixel unless explicitly set TRACK_OPENS=true.
+const trackOpens = process.env.TRACK_OPENS === 'true';
+
+const rawFailThreshold = process.env.SENDER_FAIL_RATE_THRESHOLD;
+const senderFailRateThreshold =
+  rawFailThreshold !== undefined && rawFailThreshold !== '' && Number.isFinite(Number(rawFailThreshold))
+    ? Math.max(0, Math.min(1, Number(rawFailThreshold)))
+    : 0;
+
+const systemSmtp =
+  process.env.SYSTEM_SMTP_USER && process.env.SYSTEM_SMTP_PASS
+    ? { user: process.env.SYSTEM_SMTP_USER, pass: process.env.SYSTEM_SMTP_PASS }
+    : null;
+
+const parseNonNegInt = (raw, fallback) =>
+  raw !== undefined && raw !== '' && Number.isFinite(Number(raw))
+    ? Math.max(0, Math.floor(Number(raw)))
+    : fallback;
+
+const recipientSendLimit = {
+  windowMs: parseNonNegInt(
+    process.env.RECIPIENT_SEND_WINDOW_MS,
+    DEFAULT_RECIPIENT_SEND_LIMIT.windowMs,
+  ),
+  limit: parseNonNegInt(process.env.RECIPIENT_SEND_LIMIT, DEFAULT_RECIPIENT_SEND_LIMIT.limit),
+};
+
+const globalDailyLimit = {
+  windowMs: DEFAULT_GLOBAL_DAILY_LIMIT.windowMs,
+  limit: parseNonNegInt(process.env.GLOBAL_DAILY_SEND_LIMIT, DEFAULT_GLOBAL_DAILY_LIMIT.limit),
+};
+
+const requireApiKey =
+  process.env.REQUIRE_API_KEY !== undefined
+    ? process.env.REQUIRE_API_KEY === 'true'
+    : Boolean(process.env.VERCEL);
+
+const requireVerifiedAccount =
+  process.env.REQUIRE_VERIFIED_ACCOUNT !== undefined
+    ? process.env.REQUIRE_VERIFIED_ACCOUNT === 'true'
+    : Boolean(process.env.VERCEL);
+
+const accountQuotas = {
+  newDailyLimit: parseNonNegInt(process.env.USER_NEW_DAILY_LIMIT, DEFAULT_ACCOUNT_QUOTAS.newDailyLimit),
+  establishedDailyLimit: parseNonNegInt(
+    process.env.USER_DAILY_LIMIT,
+    DEFAULT_ACCOUNT_QUOTAS.establishedDailyLimit,
+  ),
+  establishedAfterDays: parseNonNegInt(
+    process.env.USER_ESTABLISHED_DAYS,
+    DEFAULT_ACCOUNT_QUOTAS.establishedAfterDays,
+  ),
+  newHourlyLimit: parseNonNegInt(
+    process.env.USER_NEW_HOURLY_LIMIT,
+    DEFAULT_ACCOUNT_QUOTAS.newHourlyLimit,
+  ),
+  establishedHourlyLimit: parseNonNegInt(
+    process.env.USER_HOURLY_LIMIT,
+    DEFAULT_ACCOUNT_QUOTAS.establishedHourlyLimit,
+  ),
+  maxSenders: parseNonNegInt(process.env.MAX_SENDERS_PER_ACCOUNT, DEFAULT_ACCOUNT_QUOTAS.maxSenders),
+  maxApiKeys: parseNonNegInt(process.env.MAX_API_KEYS_PER_ACCOUNT, DEFAULT_ACCOUNT_QUOTAS.maxApiKeys),
+};
+
+const blockedSenders = (process.env.BLOCKED_SENDERS || '')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+
+const rawAutoSuspend = process.env.ACCOUNT_AUTO_SUSPEND_FAIL_RATE;
+const accountAutoSuspendFailRate =
+  rawAutoSuspend !== undefined && rawAutoSuspend !== '' && Number.isFinite(Number(rawAutoSuspend))
+    ? Math.max(0, Math.min(1, Number(rawAutoSuspend)))
+    : 0;
+
 const { kind, store } = createStoreFromEnv(process.env);
 const app = createApp({
   template,
   store,
   otpSecret: process.env.OTP_SECRET,
+  jwtSecret: process.env.JWT_SECRET || process.env.NEXTAUTH_SECRET || process.env.OTP_SECRET,
+  encryptionKey: process.env.ENCRYPTION_KEY,
+  enableAuth: process.env.ENABLE_AUTH !== 'false',
+  requireApiKey,
+  staticApiKey: process.env.STATIC_API_KEY || '',
+  requireVerifiedAccount,
+  accountQuotas,
+  allowCustomHtmlLinks: process.env.ALLOW_CUSTOM_HTML_LINKS === 'true',
+  allowTextUrls: process.env.ALLOW_TEXT_URLS === 'true',
+  blockedSenders,
+  accountAutoSuspendFailRate,
+  dashboardPassword: process.env.DASHBOARD_PASSWORD || '',
+  // Locally without DASHBOARD_PASSWORD, /dashboard opens directly for zero-friction self-hosting.
+  // If DASHBOARD_PASSWORD is set (or on Vercel), password or SaaS user login is enforced.
+  dashboardPublic: !process.env.VERCEL && !process.env.DASHBOARD_PASSWORD,
+  requireBusinessGmail,
+  personalGmailDailyLimit,
+  recipientSendLimit,
+  globalDailyLimit,
+  trackOpens,
+  senderFailRateThreshold,
+  systemSmtp,
+  baseUrl: process.env.BASE_URL || '',
+  oauth: {
+    googleClientId: process.env.GOOGLE_CLIENT_ID || '',
+    googleClientSecret: process.env.GOOGLE_CLIENT_SECRET || '',
+    githubClientId: process.env.GITHUB_CLIENT_ID || '',
+    githubClientSecret: process.env.GITHUB_CLIENT_SECRET || '',
+  },
 });
 
 const port = Number(process.env.PORT) || 3000;
 if (!process.env.VERCEL) {
   app.listen(port, () => {
     console.log(`OTP service running on http://localhost:${port} (store: ${kind})`);
-    console.log('Hosted setup UI available at / — callers pass their own Gmail credentials per request.');
+    console.log('Setup UI: /  |  Dashboards: /dashboard  |  SaaS Auth: /login, /signup');
   });
 }
 

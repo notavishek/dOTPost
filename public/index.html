@@ -3,127 +3,212 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Free OTP Service — Setup &amp; Code Generator</title>
+    <title>dOTPost — Email OTP Microservice</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="stylesheet" href="/styles.css" />
     <script src="/setup.js" defer></script>
   </head>
   <body>
     <header class="top">
-      <div class="wrap">
-        <h1>Free OTP Service</h1>
-        <p>Add email OTP verification to your backend in 2 minutes. Enter your Gmail and customize the email below — everything updates live so you can copy it straight into your backend.</p>
+      <div class="wrap top-bar">
+        <div class="top-left">
+          <a href="/" class="brand" aria-label="dOTPost home">
+            <img src="/logo.png" alt="dOTPost" class="brand-logo" width="106" height="24" />
+          </a>
+          <nav class="nav" aria-label="Primary">
+            <a href="/" class="nav-link active">Overview</a>
+            <a href="#studio" class="nav-link">Templates</a>
+            <a href="/dashboard" class="nav-link">Logs</a>
+          </nav>
+        </div>
+        <div class="top-right">
+          <a href="/login" class="ghost small-btn" id="topSignIn" hidden>Sign in</a>
+        </div>
       </div>
     </header>
 
-    <main class="wrap">
-      <div class="grid">
-        <!-- Left: settings -->
-        <div class="col">
-          <section class="card">
-            <h2><span class="num">1</span> Your Gmail account</h2>
-            <p class="muted">OTP codes are sent from your Gmail. Everything here stays in your browser — nothing is sent to or saved on this server.</p>
+    <main class="wrap page-main">
+      <div class="banner err" id="studioError" role="alert" hidden></div>
 
-            <label for="smtpUser">Gmail address</label>
-            <input id="smtpUser" type="email" autocomplete="email" placeholder="you@gmail.com" />
-            <p class="field-error" data-error="smtpUser"></p>
+      <!-- Editorial Hero -->
+      <section class="hero" aria-labelledby="heroTitle">
+        <div class="hero-copy">
+          <h1 id="heroTitle">Send and verify 6-digit email OTP codes from your own mailbox.</h1>
+          <p class="hero-lead">
+            <img src="/logo.png" alt="dOTPost" class="inline-logo" /> is an open-source HTTP service for transactional email verification. Run it locally with Node.js or deploy it to Vercel with Upstash Redis.
+          </p>
+          <div class="hero-actions">
+            <a href="#studio" class="primary btn-link">Open template studio</a>
+            <a href="/dashboard" class="secondary btn-link">View logs</a>
+            <a href="https://github.com/notavishek/OTP-service#readme" target="_blank" rel="noopener noreferrer" class="docs-link">Read documentation</a>
+          </div>
+        </div>
+      </section>
 
-            <label for="smtpPass">App Password</label>
-            <div class="input-row">
-              <input id="smtpPass" type="password" autocomplete="new-password" placeholder="abcd efgh ijkl mnop" />
-              <button type="button" class="ghost" id="togglePass">Show</button>
+      <!-- Flat Limits Ledger directly on canvas -->
+      <section class="ledger-section" aria-labelledby="limitsTitle">
+        <div class="ledger-head">
+          <h2 id="limitsTitle">Limits and defaults</h2>
+          <p>Enforced on every send and verification request.</p>
+        </div>
+        <dl class="spec-list">
+          <div class="spec-row">
+            <dt>Code format and expiry</dt>
+            <dd>6-digit numeric code, 5-minute TTL</dd>
+          </div>
+          <div class="spec-row">
+            <dt>Verification attempts</dt>
+            <dd>5 attempts per challenge_id (atomic check and consume)</dd>
+          </div>
+          <div class="spec-row">
+            <dt>Recipient lockout</dt>
+            <dd>15 failed verifications per 24 hours</dd>
+          </div>
+          <div class="spec-row">
+            <dt>Send rate limits</dt>
+            <dd>5 / 15m per sender, 10 / 15m cross-sender, 1,000 / 24h global</dd>
+          </div>
+          <div class="spec-row">
+            <dt>Personal @gmail.com cap</dt>
+            <dd id="limitPersonalGmail">80 / 24h in dev, blocked in prod (use Google Workspace)</dd>
+          </div>
+          <div class="spec-row">
+            <dt>Open-tracking pixel</dt>
+            <dd>Disabled by default (TRACK_OPENS=false)</dd>
+          </div>
+        </dl>
+      </section>
+
+      <!-- Template Studio Workbench -->
+      <section class="studio-section" id="studio" aria-labelledby="studioTitle">
+        <div class="ledger-head">
+          <h2 id="studioTitle">Template studio</h2>
+          <p>Configure senders, choose a template, inspect the rendered email, and copy backend code.</p>
+        </div>
+
+        <div class="workbench">
+          <div class="workbench-controls">
+            <h3 class="pane-title">Sender accounts</h3>
+            <p class="muted small">Inputs stay in your browser. App Passwords are never redisplayed in plaintext.</p>
+
+            <div id="sendersList" class="senders-list"></div>
+            <button type="button" class="secondary small-btn add-sender-btn" id="addSenderBtn">Add sender email</button>
+
+            <div id="gmailCaution" class="banner warn">
+              <strong>Use Google Workspace for production:</strong> Personal <code>@gmail.com</code> accounts face ~100/day external SMTP limits (500/day web ceiling) and 12–24 hour lockouts (<code>550 5.4.5</code>) when exceeded.
             </div>
-            <p class="field-error" data-error="smtpPass"></p>
 
             <details class="help">
-              <summary>How do I get an App Password?</summary>
+              <summary>How to create a Google App Password</summary>
               <ol>
-                <li>Turn on <b>2-Step Verification</b> at
-                  <a href="https://myaccount.google.com/security" target="_blank" rel="noopener">myaccount.google.com/security</a>.</li>
-                <li>Open <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">myaccount.google.com/apppasswords</a>.</li>
-                <li>Type a name such as <i>OTP Service</i> and click <b>Create</b>.</li>
-                <li>Copy the 16-letter password and paste it above.</li>
+                <li>Enable 2-Step Verification at <a href="https://myaccount.google.com/security" target="_blank" rel="noopener noreferrer">myaccount.google.com/security</a>.</li>
+                <li>Open <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener noreferrer">myaccount.google.com/apppasswords</a>.</li>
+                <li>Create a password for <img src="/logo.png" alt="dOTPost" class="inline-logo inline-logo-sm" /> and place the 16 letters into your backend <code>.env</code>.</li>
               </ol>
-              <p class="muted small">Your normal Gmail password won't work. Tip: use a separate Gmail account just for sending codes.</p>
             </details>
-          </section>
 
-          <section class="card">
-            <h2><span class="num">2</span> Email content <span class="muted small">(optional)</span></h2>
-            <p class="muted">Customize what your OTP email says. Write <code>{app}</code> to insert your app name. The 6-digit code is always shown in a box between the message and the footer.</p>
+            <label for="apiKeyInput">API key <span class="muted small">(optional — required for hosted account logs)</span></label>
+            <input id="apiKeyInput" type="password" placeholder="otp_live_…" autocomplete="off" />
+            <p class="muted small" id="apiKeyHint">Leave empty for local self-hosted mode. Signed-in accounts pass <code>X-API-Key</code> to scope logs.</p>
 
-            <label for="appName">App name <span class="muted small">(shown as the sender name)</span></label>
+            <hr class="pane-divider" />
+
+            <h3 class="pane-title">Template and wording</h3>
+            <div class="mode-switch" role="tablist" aria-label="Template mode">
+              <button type="button" role="tab" class="mode-btn active" id="modePreset" data-mode="preset" aria-selected="true">Built-in (12)</button>
+              <button type="button" role="tab" class="mode-btn" id="modeCustom" data-mode="custom" aria-selected="false">Custom HTML</button>
+            </div>
+
+            <div id="presetPanel">
+              <div id="templateGrid" class="tpl-grid" role="radiogroup" aria-label="Email templates"></div>
+            </div>
+
+            <div id="customPanel" hidden>
+              <label for="customHtml">Custom HTML <span class="muted small">(must include <code>{code}</code>)</span></label>
+              <textarea id="customHtml" rows="8" maxlength="10000" spellcheck="false" class="mono-input"></textarea>
+              <p class="field-error" data-error="customHtml" role="alert"></p>
+              <div class="helper-row">
+                <span class="muted small">Placeholders: <code>{code}</code> <code>{app}</code> <code>{message}</code> <code>{footer}</code></span>
+                <button type="button" class="link inline-link" id="loadStarterHtml">Load starter HTML</button>
+              </div>
+              <p class="muted small">Sanitized server-side with a strict allowlist. Links and images are stripped by default.</p>
+            </div>
+
+            <label for="appName">App name</label>
             <input id="appName" type="text" maxlength="50" placeholder="MyApp" />
-            <p class="field-error" data-error="appName"></p>
+            <p class="field-error" data-error="appName" role="alert"></p>
 
             <label for="subject">Subject</label>
             <input id="subject" type="text" maxlength="150" />
-            <p class="field-error" data-error="subject"></p>
+            <p class="field-error" data-error="subject" role="alert"></p>
 
-            <label for="message">Message <span class="muted small">(above the code)</span></label>
+            <label for="message">Message</label>
             <textarea id="message" rows="3" maxlength="1000"></textarea>
-            <p class="field-error" data-error="message"></p>
+            <p class="field-error" data-error="message" role="alert"></p>
 
-            <label for="footer">Footer <span class="muted small">(below the code)</span></label>
+            <label for="footer">Footer</label>
             <textarea id="footer" rows="2" maxlength="500"></textarea>
-            <p class="field-error" data-error="footer"></p>
+            <p class="field-error" data-error="footer" role="alert"></p>
 
-            <button type="button" class="link" id="resetTemplate">Reset to default wording</button>
-          </section>
-        </div>
+            <label for="tags">Tags <span class="muted small">(comma-separated, optional)</span></label>
+            <input id="tags" type="text" maxlength="160" placeholder="login, prod" />
+            <p class="field-error" data-error="tags" role="alert"></p>
 
-        <!-- Right: live preview -->
-        <aside class="col preview-col">
-          <section class="card preview">
-            <h2>Preview</h2>
-            <div class="mail-meta">
-              <div><span>From</span> <b id="pvFrom"></b></div>
-              <div><span>Subject</span> <b id="pvSubject"></b></div>
-            </div>
-            <iframe id="pvBody" title="Email preview" sandbox=""></iframe>
-            <p class="muted small">The preview uses a sample code, 482917.</p>
-          </section>
-        </aside>
-      </div>
+            <button type="button" class="link" id="resetTemplate">Reset template and wording</button>
+          </div>
 
-      <!-- Integration code -->
-      <section class="card wide" id="connect">
-        <h2><span class="num">3</span> Add to your backend</h2>
-        <ol class="steps">
-          <li>
-            Service URL (auto-filled with this server):
-            <input id="serviceUrl" type="url" />
-          </li>
-          <li>
-            Add these lines to your backend's <code>.env</code> file (or hosting environment variables). Keep them secret and never put them in frontend code:
-            <div class="code-block env-block">
-              <div class="code-actions">
-                <button type="button" class="ghost small-btn" id="toggleEnvPass">Show</button>
-                <button type="button" class="copy" id="copyEnv">Copy .env</button>
+          <aside class="workbench-preview">
+            <div class="preview-sticky">
+              <div class="preview-head">
+                <h3 class="pane-title">Live preview</h3>
+                <span id="pvTemplateBadge" class="pill">Clean Minimal</span>
               </div>
-              <pre><code id="envSnippet"></code></pre>
+              <div class="preview-frame">
+                <div class="mail-meta">
+                  <div><span>From</span> <b id="pvFrom">Loading…</b></div>
+                  <div><span>Subject</span> <b id="pvSubject">Loading…</b></div>
+                </div>
+                <iframe id="pvBody" title="Email preview" sandbox=""></iframe>
+              </div>
+              <p class="muted small">Rendered via <code>POST /api/preview</code> with sample code <code>482917</code>.</p>
+              <div class="deliverability-bar" id="pvDeliverability" hidden>
+                <span id="pvDeliverabilityText"></span>
+                <span class="deliverability-grade" id="pvDeliverabilityGrade"></span>
+              </div>
             </div>
-          </li>
-          <li>
-            Copy this helper into your backend (includes your custom app name and email wording):
-            <div class="tabs" role="tablist">
-              <button type="button" role="tab" class="tab active" data-lang="node">Node.js</button>
-              <button type="button" role="tab" class="tab" data-lang="python">Python</button>
-              <button type="button" role="tab" class="tab" data-lang="curl">cURL</button>
-              <button type="button" role="tab" class="tab" data-lang="powershell">PowerShell</button>
-            </div>
-            <div class="code-block">
-              <button type="button" class="copy" id="copySnippet">Copy</button>
-              <pre><code id="snippet"></code></pre>
-            </div>
-            <p class="muted small">
-              Responses: send → <code>{"success":true}</code>. Verify → <code>{"verified":true}</code>, or <code>{"verified":false,"error":"…"}</code>.
-              Each code works once and expires after 5 minutes.
-            </p>
-          </li>
-        </ol>
-        <div class="banner info">
-          <b>Security note:</b> Credentials typed on this page never leave your browser. When your backend calls <code>/otp/send</code> over HTTPS, your Gmail App Password is used once to send the email and immediately discarded — never stored or logged. Always call this API from your backend, never from browser JavaScript.
+          </aside>
         </div>
+
+        <!-- Unified Backend Integration Panel -->
+        <section class="connect-panel" id="connect" aria-labelledby="connectTitle">
+          <div class="connect-head">
+            <div>
+              <h3 class="pane-title" id="connectTitle">Backend integration</h3>
+              <p class="muted small connect-sub">Includes <code>challenge_id</code> handling, your template, and tags.</p>
+            </div>
+            <div class="connect-url-wrap">
+              <label for="serviceUrl">Service URL</label>
+              <input id="serviceUrl" type="url" />
+            </div>
+          </div>
+
+          <div class="connect-tabs">
+            <div class="tab-group" role="tablist" aria-label="Integration output">
+              <button type="button" role="tab" class="tab active" data-lang="node" aria-selected="true">Node.js</button>
+              <button type="button" role="tab" class="tab" data-lang="python" aria-selected="false">Python</button>
+              <button type="button" role="tab" class="tab" data-lang="curl" aria-selected="false">cURL</button>
+              <button type="button" role="tab" class="tab" data-lang="powershell" aria-selected="false">PowerShell</button>
+              <button type="button" role="tab" class="tab" data-lang="env" aria-selected="false">.env</button>
+            </div>
+            <button type="button" class="secondary small-btn copy" id="copySnippet">Copy snippet</button>
+          </div>
+
+          <pre class="connect-code"><code id="snippet"></code></pre>
+
+          <div class="connect-foot">
+            Call <code>/otp/send</code> and <code>/otp/verify</code> from your backend over HTTPS, never from browser JavaScript. Replace password placeholders in your own <code>.env</code>.
+          </div>
+        </section>
       </section>
     </main>
   </body>

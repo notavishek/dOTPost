@@ -1,261 +1,157 @@
-# ✉️ Free OTP Service
+<p>
+  <img src="public/logo.png" alt="dOTPost" height="44" />
+</p>
 
-A free, open-source **Email OTP (One-Time Password) verification API** with a live setup & code-generator UI. Add email verification to any backend with two HTTP requests — no API keys, no database, and no server management.
+A free, open-source **Email OTP (One-Time Password) verification microservice** built with **one codebase for two deployment tracks**:
+
+1. **Open-Source Self-Hosted:** Clone → `npm install` → `npm start` (or Docker) on localhost, VPS, or Cloud Run. Zero user accounts required; per-sender monitoring dashboards protected by `DASHBOARD_PASSWORD`.
+2. **Vercel-Managed SaaS:** One-click Vercel deploy with **Argon2id + JWT + rotating refresh sessions**, encrypted per-user sender configs, `otp_live_...` API keys, anti-phishing & quota controls, and user-scoped per-email dashboards backed by Upstash Redis + PostgreSQL.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-20.12+-green.svg)](https://nodejs.org)
-[![Live Service](https://img.shields.io/badge/Live%20Service-Vercel-000000.svg)](https://otp-service-dun.vercel.app)
-
-> **Quick Navigation**  
-> 1. [Setup Guide — Use It in Your Backend](#setup-guide--use-it-in-your-backend) *(for developers integrating the API)*  
-> 2. [How It Works — Project Architecture & Internals](#how-it-works--project-architecture--internals) *(how the service is built, secured, and hosted)*
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fnotavishek%2FOTP-service&env=OTP_SECRET,DASHBOARD_PASSWORD,JWT_SECRET,ENCRYPTION_KEY,UPSTASH_REDIS_REST_URL,UPSTASH_REDIS_REST_TOKEN,DATABASE_URL,REQUIRE_BUSINESS_GMAIL,PERSONAL_GMAIL_DAILY_LIMIT,TRACK_OPENS)
 
 ---
 
-# Setup Guide — Use It in Your Backend
+## 1. What This Is
 
-Follow these steps to add 6-digit email OTP verification to your project using the live hosted service at **`https://otp-service-dun.vercel.app`**.
-
-### Step 1 — Create a Gmail App Password
-
-Each app sends OTP emails from its own Gmail account (using a dedicated Gmail account for your app is recommended):
-
-1. Enable **2-Step Verification** at [myaccount.google.com/security](https://myaccount.google.com/security).
-2. Generate an App Password at [myaccount.google.com/apppasswords](https://myaccount.google.com/apppasswords).
-3. Copy the **16-letter App Password** (your regular Gmail password will not work).
-
-### Step 2 — Generate Your Config & Code via the Hosted UI
-
-Open **[https://otp-service-dun.vercel.app](https://otp-service-dun.vercel.app)** in your browser:
-
-1. Enter your **Gmail address** and **App Password**.
-2. *(Optional)* Customize your **App name**, **Subject**, **Message**, and **Footer** — the email preview and code update live as you type.
-3. Copy the generated **`.env`** variables and **backend snippet** (Node.js, Python, cURL, or PowerShell).
-
-> Everything typed in the setup UI stays strictly inside your browser — nothing is stored on the server.
-
-### Step 3 — Add Environment Variables to Your Backend
-
-Add these to your backend's `.env` file (or your hosting provider's environment settings):
-
-```env
-OTP_URL=https://otp-service-dun.vercel.app
-SMTP_USER=your-gmail@gmail.com
-SMTP_PASS=your16letterapppassword
-```
-
-### Step 4 — Integrate Into Your Backend
-
-#### Node.js (Node 18+, zero dependencies)
-
-```js
-const OTP_URL = process.env.OTP_URL || 'https://otp-service-dun.vercel.app';
-const SMTP_USER = process.env.SMTP_USER;
-const SMTP_PASS = process.env.SMTP_PASS;
-
-export async function sendOtp(email, appName = 'My App') {
-  const res = await fetch(`${OTP_URL}/otp/send`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      email,
-      smtp_user: SMTP_USER,
-      smtp_pass: SMTP_PASS,
-      app_name: appName,
-    }),
-    signal: AbortSignal.timeout(60_000),
-  });
-  return res.json();
-}
-
-export async function verifyOtp(email, code) {
-  const res = await fetch(`${OTP_URL}/otp/verify`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email, smtp_user: SMTP_USER, code }),
-    signal: AbortSignal.timeout(60_000),
-  });
-  return (await res.json()).verified === true;
-}
-```
-
-#### Python (`pip install requests`)
-
-```python
-import os
-import requests
-
-OTP_URL = os.environ.get("OTP_URL", "https://otp-service-dun.vercel.app")
-SMTP_USER = os.environ["SMTP_USER"]
-SMTP_PASS = os.environ["SMTP_PASS"]
-
-def send_otp(email, app_name="My App"):
-    return requests.post(f"{OTP_URL}/otp/send", json={
-        "email": email,
-        "smtp_user": SMTP_USER,
-        "smtp_pass": SMTP_PASS,
-        "app_name": app_name,
-    }, timeout=60).json()
-
-def verify_otp(email, code):
-    return requests.post(f"{OTP_URL}/otp/verify", json={
-        "email": email,
-        "smtp_user": SMTP_USER,
-        "code": code,
-    }, timeout=60).json().get("verified") is True
-```
-
-#### cURL
-
-```bash
-# 1. Send a 6-digit code
-curl -X POST https://otp-service-dun.vercel.app/otp/send \
-  -H "Content-Type: application/json" \
-  -d '{
-    "email": "user@example.com",
-    "smtp_user": "developer@gmail.com",
-    "smtp_pass": "abcdefghijklmnop",
-    "app_name": "My App"
-  }'
-
-# 2. Verify the code
-curl -X POST https://otp-service-dun.vercel.app/otp/verify \
-  -H "Content-Type: application/json" \
-  -d '{
-    "email": "user@example.com",
-    "smtp_user": "developer@gmail.com",
-    "code": "123456"
-  }'
-```
-
-### API Reference
-
-Base URL: **`https://otp-service-dun.vercel.app`**
-
-#### `POST /otp/send`
-
-Generates and emails a 6-digit verification code.
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `email` | string | ✅ | Recipient's email address |
-| `smtp_user` | string | ✅ | Your Gmail address |
-| `smtp_pass` | string | ✅ | Your 16-letter Gmail App Password (spaces allowed) |
-| `app_name` | string | ❌ | Sender display name and `{app}` placeholder value (default: `"OTP Service"`) |
-| `subject` | string | ❌ | Custom email subject (max 150 chars, supports `{app}`) |
-| `message` | string | ❌ | Custom text above the code box (max 1000 chars, supports `{app}`) |
-| `footer` | string | ❌ | Custom text below the code box (max 500 chars, supports `{app}`) |
-
-**Responses:** `200 { "success": true, "message": "OTP sent" }` · `400` invalid input · `401` Gmail rejected credentials · `429` rate-limited or locked · `500` email delivery failed.
-
-#### `POST /otp/verify`
-
-Verifies the 6-digit code entered by your user. Each code works **once** and expires after **5 minutes**.
-
-| Field | Type | Required | Description |
-|-------|------|----------|-------------|
-| `email` | string | ✅ | Same recipient email used in `/otp/send` |
-| `smtp_user` | string | ✅ | Same Gmail address used in `/otp/send` |
-| `code` | string | ✅ | The 6-digit code |
-
-**Responses:** `200 { "verified": true }` · `400 { "verified": false, "error": "Invalid OTP", "attempts_left": 3 }` (or `"OTP expired"` / `"No OTP found"`) · `429` too many failed attempts.
-
-#### `GET /health`
-
-Health check endpoint. Returns `200 { "status": "ok" }`.
-
-### Usage Checklist & Limits
-
-- **Backend-only calls:** Never expose `SMTP_USER` or `SMTP_PASS` in frontend/browser code.
-- **Session handling:** After `verified: true`, create a real session (`HttpOnly`, `Secure` cookie or signed token) in your backend.
-- **Protect your own route:** Rate-limit your app's login endpoint per visitor IP.
-- **Gmail cap:** ~500 emails/day per Gmail account.
+- **Core OTP API (`/otp/send`, `/otp/verify`)** — Challenge-bound, framework-light Express 5 + Nodemailer core identical across both tracks.
+- **12+ Email Template Studio (`/`)** — 12 inline-CSS Gmail/Outlook/Apple Mail safe templates plus `sanitize-html` allowlisted Custom HTML (`{code}`, `{app}`, `{message}`, `{footer}`), multi-sender code generator, and live preview.
+- **Per-Email Monitoring Dashboards (`/dashboard`)** — Separated per sender email (`/dashboard` directory → `/dashboard?email=no-reply@yourdomain.com`) with event timelines, redacted email previews (`••••••`), and strict multi-tenant scoping in SaaS mode.
 
 ---
 
-# How It Works — Project Architecture & Internals
+## 2. Security Model
 
-Everything under the hood: request lifecycle, security controls, serverless storage, repository layout, and testing.
+- **Production Cold-Fail (`assertProductionEnv`):** On Vercel **or** `NODE_ENV=production`, the app refuses to start without `OTP_SECRET` (32+ chars), `DASHBOARD_PASSWORD`, and (when auth is enabled) `JWT_SECRET` (32+ chars) and a separate `ENCRYPTION_KEY` (32+ chars). On Vercel, `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` are also mandatory (memory storage remains allowed locally).
+- **Challenge-Bound Atomic OTP Verification:**
+  - `POST /otp/send` returns a random 128-bit `challenge_id` and binds the stored **HMAC-SHA256** digest to `[challenge_id, sender, recipient, purpose, tenant, code]`.
+  - `POST /otp/verify` **requires** `challenge_id` and runs check, attempt counting (max **5 attempts** per challenge), and consumption in **one atomic operation** (Redis Lua `EVAL` script on Upstash; synchronous atomic step in memory).
+  - Missing, expired, and wrong codes return the **exact same response** (`400 { verified: false, error: "Invalid or expired OTP" }`, no `attempts_left`).
+  - Guesses with an unknown `challenge_id` or cross-target challenge never count toward any recipient's lockout.
+- **Shared-Store Atomic Rate Limits & Abuse Controls:**
+  - All IP, auth, dashboard login, send, quota, and lockout counters run in the shared store using atomic Redis Lua `EVAL` (`INCR` + `PEXPIRE` + self-healing `PTTL`).
+  - Limit & lockout keys normalize emails (lowercase; for `gmail.com`/`googlemail.com`, strips dots `.` and `+suffix`), while SMTP delivery always sends to the original address.
+  - Defaults: **100 req/15m** per IP on `/otp/*`, **5 sends/15m** per sender+recipient, **10 sends/15m** per recipient across all senders, **1,000 sends/24h** global daily cap, **15 failures/24h** lockout, **15 attempts/15m** per IP + per email on `/auth/*`.
+- **Phishing & Open-Relay Protection:**
+  - **API Keys (`REQUIRE_API_KEY`):** Mandatory on Vercel by default (optional locally; self-hosters can set `REQUIRE_API_KEY=true` + `STATIC_API_KEY`).
+  - **Verified Signup (`REQUIRE_VERIFIED_ACCOUNT`):** Mandatory on Vercel by default — SaaS users must verify their account email via OTP before creating API keys, saving senders, or sending OTPs; optional DNS TXT domain verification via `POST /api/senders/:id/verify-domain`.
+  - **Per-Account Tiered Quotas:** New SaaS accounts start at `20/hr`, `100/day`, max `3` senders, max `5` API keys (automatically raising to `100/hr`, `500/day` after 7 days, or admin-configured `users.daily_quota`).
+  - **Strict HTML & Anti-Phishing Allowlist (`sanitize-html`):** Custom HTML uses `sanitize-html` with strict tag, attribute, URL scheme (`https`/`mailto`), and CSS property allowlists. `<a>` and `<img>` in `custom_html` and URLs in `subject`/`message`/`footer` are blocked by default (`ALLOW_CUSTOM_HTML_LINKS=false`, `ALLOW_TEXT_URLS=false`); when links are explicitly enabled, `href`/`src` are restricted to `https://` on the sender's domain.
+  - **Account Suspension & Kill Switches:** Self-hosted `BLOCKED_SENDERS` list (`user@domain` or `@domain`), admin suspend/unsuspend endpoints (`POST /api/admin/users/:id/suspend` & `/unsuspend`) that immediately revoke sessions and block API keys/JWTs (`403 ACCOUNT_SUSPENDED`), plus optional auto-suspend on high failure rate (`ACCOUNT_AUTO_SUSPEND_FAIL_RATE`).
+- **Authentication & Encryption:** Argon2id (`@node-rs/argon2`), 15-min HS256 JWTs, rotating one-time 14-day refresh tokens (replay revokes all sessions), `HttpOnly; Secure; SameSite=Strict` cookies, AES-256-GCM encrypted saved App Passwords using dedicated `ENCRYPTION_KEY`, and SHA-256 hashed API keys.
 
-### Request Lifecycle
+---
 
-```text
-Developer's Backend               Vercel Serverless API               External Services
-        │                                 │                                  │
-        ├── POST /otp/send ──────────────►│── sends HTML + text email ──────►│ Gmail SMTP (port 587)
-        │   (email, smtp creds, wording)  │                                  │   └──► User's inbox
-        │                                 │── stores HMAC-hashed OTP ───────►│ Upstash Redis (5m TTL)
-        │                                 │                                  │
-        ├── POST /otp/verify ────────────►│── reads & verifies HMAC hash ───►│ Upstash Redis
-        │   (email, smtp_user, code)      │── deletes code (single-use) ────►│
-        │◄── { verified: true } ──────────┤                                  │
-```
+## 3. Primary-Inbox Deliverability
 
-### Core Components Built
+### Google Workspace Required for Production
 
-| Component | Files | What It Does |
-| --- | --- | --- |
-| **OTP API** | [src/app.js](src/app.js), [server.js](server.js), [api/index.js](api/index.js) | Stateless Express 5 API serving `/otp/send`, `/otp/verify`, `/health`, and `/api/*`. Creates an on-demand Nodemailer STARTTLS transport (port `587`, IPv4, 10–15s timeouts) using the caller's credentials and closes it immediately after sending. |
-| **Persistence Layer** | [src/store.js](src/store.js) | Shared async store interface with two backends: **Upstash Redis REST** (native `fetch()`, zero extra dependencies) for serverless deployments, and an **in-memory `Map` store** with periodic expiry sweeping for local development and tests. |
-| **Email Template Engine** | [src/email-template.js](src/email-template.js), [otp.config.json](otp.config.json) | Loads default wording from `otp.config.json`, merges optional per-request `app_name`, `subject`, `message`, and `footer`, validates lengths, strips header newlines, HTML-escapes all text, and renders both plain-text and styled HTML emails with the 6-digit code box guaranteed. |
-| **Hosted Setup UI** | [public/index.html](public/index.html), [public/setup.js](public/setup.js), [public/styles.css](public/styles.css) | Static light/dark web app served from Vercel's CDN at `/`. Provides a live sandboxed `<iframe>` email preview (`POST /api/preview`), auto-detected service URL, masked `.env` generator, and 4-language code snippets. Credentials never leave the browser. |
-| **Serverless Config** | [vercel.json](vercel.json) | Configures Vercel static CDN serving, API rewrites (`/health`, `/otp/*`, `/api/*`), `30s` function timeout, `otp.config.json` bundling, and baseline CSP/security headers. |
-| **Test Suite** | [test/app.test.js](test/app.test.js), [test/store.test.js](test/store.test.js), [test/email-template.test.js](test/email-template.test.js) | 25 automated tests built on Node's native `node:test` runner using injected mock SMTP transports, a mock Upstash REST server, and a fake clock. |
+Personal `@gmail.com` mailboxes have a 500/day web ceiling and stricter external SMTP throttling (~100/day, triggering 12–24h `550 5.4.5` lockouts) with no custom-domain authentication. In production (`VERCEL=1` or `NODE_ENV=production`), `REQUIRE_BUSINESS_GMAIL` defaults to **`true`** and `PERSONAL_GMAIL_DAILY_LIMIT` defaults to **`0`** (hard block).
 
-### Security Controls
-
-- **Cryptographic OTPs & Keyed Hashes:** 6-digit codes generated with `crypto.randomInt(100000, 1000000)`, stored solely as HMAC-SHA256 digests (`OTP_SECRET` in serverless production; random 32-byte key locally), compared with `crypto.timingSafeEqual`.
-- **Single-Use & Expiry:** 5-minute TTL (`PX` expiry in Redis) and immediate deletion upon successful verification.
-- **Brute-Force & Lockout Protection:** 5 wrong guesses invalidate the active code; 15 wrong guesses in 24 hours lock that `smtp_user + recipient` pair across resends (`429` with `Retry-After`).
-- **Rate Limiting:** 5 sends per recipient per 15 minutes (backed by the shared Redis store) + 100 requests per IP per 15 minutes (`trust proxy = 1`).
-- **Strict Validation & Headers:** Rejects header-injection characters in email addresses, validates 16-letter App Password format, enforces JSON on `/api/*` writes (`415`), removes `x-powered-by`, and sets `Content-Security-Policy` (`frame-ancestors 'none'`), `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and `Cache-Control: no-store`.
-- **Zero Credential Persistence:** Caller Gmail addresses and App Passwords are used only for the duration of a single `/otp/send` call and are never stored or logged.
-
-### Project Structure
+### Required DNS Records for Your Sender Domain
 
 ```text
-.
-├── api/
-│   └── index.js               # Vercel serverless entrypoint
-├── server.js                  # Local server entrypoint (loads .env & otp.config.json)
-├── src/
-│   ├── app.js                 # Express routes, security middleware & OTP lifecycle
-│   ├── store.js               # Upstash Redis REST & in-memory persistence backends
-│   └── email-template.js      # Template validation, HTML escaping & email rendering
-├── public/
-│   ├── index.html             # Hosted setup & code-generator UI
-│   ├── setup.js               # Live preview, .env builder & snippet generator
-│   └── styles.css             # Responsive light/dark styles
-├── test/
-│   ├── app.test.js            # API, security, lockout, rate-limit, serverless & UI tests
-│   ├── store.test.js          # Upstash Redis REST & store selection tests
-│   └── email-template.test.js # Template validation & HTML rendering tests
-├── otp.config.json            # Default email wording
-├── vercel.json                # Vercel routing, function settings & CSP headers
-├── .env.example               # Example environment variables
-└── package.json               # Dependencies & scripts
+SPF:    v=spf1 include:_spf.google.com ~all
+DKIM:   (Generate in Google Admin Console -> Gmail -> Authenticate email, add TXT at google._domainkey.yourdomain.com)
+DMARC:  v=DMARC1; p=quarantine; rua=mailto:dmarc-reports@yourdomain.com
 ```
 
-### Tech Stack
+### Content & Reputation Controls
 
-- **Runtime:** Node.js >= 20.12 (ESM, native `crypto`, `fetch`, `process.loadEnvFile()`, `node:test`)
-- **Framework:** Express 5
-- **Mail Transport:** Nodemailer 10 (Gmail SMTP port `587` STARTTLS)
-- **Hosting & Storage:** Vercel Serverless Functions + Upstash Redis REST API (in-memory locally)
-- **Rate Limiting:** Shared Redis per-recipient limiter + `express-rate-limit` 8 per-IP limiter
+- **No open-tracking pixel by default:** `TRACK_OPENS=false` everywhere unless explicitly enabled.
+- **Plain-text + inline-CSS HTML:** Every template sends both `text` and `html` parts.
+- **Deliverability Inspector:** Call `POST /api/deliverability/check` to validate SPF/DKIM/DMARC records and score templates for spam triggers.
+- **Reputation Monitoring:** Register your domain with [Google Postmaster Tools](https://postmaster.google.com) and optionally set `SENDER_FAIL_RATE_THRESHOLD=0.5`.
 
-### Local Development & Self-Hosting
+See [docs/DNS_DELIVERABILITY.md](docs/DNS_DELIVERABILITY.md) for the full checklist.
+
+---
+
+## 4. Self-Host (Track A — Open Source)
+
+### Run Directly with Node.js (>= 20.12)
 
 ```bash
 git clone https://github.com/notavishek/OTP-service.git
 cd OTP-service
+cp .env.example .env
+# Edit .env: set OTP_SECRET, DASHBOARD_PASSWORD, JWT_SECRET, ENCRYPTION_KEY, TRACK_OPENS=false
 npm install
-npm test     # run all 25 tests
-npm start    # start API + UI locally at http://localhost:3000
+npm start
 ```
 
-> On Windows PowerShell, use `npm.cmd` if script execution is restricted.  
-> To deploy your own instance on **Vercel + Upstash**, set `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, and a random 64-char hex `OTP_SECRET` in Vercel's Environment Variables.
+> On Windows PowerShell, use `npm.cmd` if script execution is restricted.
+
+### Run with Docker
+
+```bash
+cp .env.example .env
+docker compose -f docker/docker-compose.yml up --build -d
+```
+
+- Setup & Template Studio: `http://localhost:3000`
+- Per-Email Monitoring Dashboards: `http://localhost:3000/dashboard`
+
+---
+
+## 5. Vercel SaaS (Track B — Hosted Multi-Tenant)
+
+1. Provision **Upstash Redis** (`UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`) and **PostgreSQL** (`DATABASE_URL` — Vercel Postgres, Neon, or Supabase).
+2. Apply SQL migrations:
+   ```bash
+   psql "$DATABASE_URL" -f docs/migrations/001_init.sql
+   psql "$DATABASE_URL" -f docs/migrations/002_phase5_security.sql
+   ```
+3. Click **Deploy with Vercel** above and set required env vars: `OTP_SECRET`, `DASHBOARD_PASSWORD`, `JWT_SECRET`, `ENCRYPTION_KEY`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `DATABASE_URL`, `REQUIRE_BUSINESS_GMAIL=true`, `PERSONAL_GMAIL_DAILY_LIMIT=0`, `TRACK_OPENS=false`, `BASE_URL`.
+4. Users sign up at `/signup`, verify their account email via OTP, save encrypted sender configs, create `otp_live_...` API keys, and monitor their own per-email dashboards at `/dashboard`.
+
+See [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) and [docs/ENV_REFERENCE.md](docs/ENV_REFERENCE.md).
+
+---
+
+## 6. API Reference
+
+### OTP Endpoints (`X-API-Key` required on Vercel; optional locally)
+
+| Endpoint | Body / Response | Description |
+| --- | --- | --- |
+| `POST /otp/send` | Body: `{ email, smtp_user, smtp_pass?, app_name?, purpose?, template_id?, custom_html?, subject?, message?, footer?, tags?, track_opens? }` <br> Response: `{ success: true, message: "OTP sent", challenge_id }` | Sends a 6-digit OTP via Gmail STARTTLS (port 587, IPv4) and returns `challenge_id` (5-min TTL, max 5 verify attempts). SaaS callers with saved senders may omit `smtp_pass`. |
+| `POST /otp/verify` | Body: `{ email, smtp_user, code, challenge_id, purpose? }` <br> Response: `200 { verified: true }` or `400 { verified: false, error: "Invalid or expired OTP" }` / `429` | Atomically checks, counts attempts (<=5), and consumes the challenge. `challenge_id` is **required**. |
+| `GET /health` | `200 { status: "ok" }` | Health check. |
+| `GET /api/templates` | `200 { templates, defaultCustomHtml }` | Lists all 12 built-in visual templates. |
+| `POST /api/preview` | `{ template }` | Renders sandboxed HTML preview + deliverability score. |
+| `POST /api/deliverability/check` | `{ domain?, template? }` | Checks SPF/DKIM/DMARC DNS records and template spam score. |
+
+### Auth, Multi-Tenant SaaS & Admin Endpoints
+
+| Endpoint | Description |
+| --- | --- |
+| `POST /auth/signup` | `{ email, password }` → creates Argon2id user, sets `HttpOnly; SameSite=Strict` JWT + refresh cookies. |
+| `POST /auth/login` | `{ email, password }` → verifies credentials (blocks suspended accounts with `403`), sets session cookies. |
+| `POST /auth/refresh` | Rotates one-time refresh token (replay revokes all user sessions). |
+| `POST /auth/logout` | Revokes session and clears cookies. |
+| `GET /auth/me` | Returns current authenticated user profile. |
+| `POST /auth/verify-email/send` & `/confirm` | Dogfoods OTP verification to mark `email_verified = true`. |
+| `GET / POST / DELETE /api/senders` | Manage encrypted per-user Google Workspace sender configs (includes `_otp-verify.<domain>` TXT token). |
+| `POST /api/senders/:id/verify-domain` | Verifies sender domain ownership via DNS TXT record. |
+| `GET / POST / DELETE /api/keys` | Create (`otp_live_...`, shown once), list, and revoke per-user API keys. |
+| `POST /api/admin/users/:id/suspend` & `/unsuspend` | Admin kill switch (requires `DASHBOARD_PASSWORD` cookie or `X-Admin-Password` header); immediately revokes sessions and blocks API keys/JWTs. |
+
+### Dashboard Endpoints
+
+| Endpoint | Description |
+| --- | --- |
+| `GET /api/dashboard/status` | Returns dashboard mode (`self-hosted` or `saas`), auth status, and current user. |
+| `POST /api/dashboard/login` & `/logout` | Admin `DASHBOARD_PASSWORD` session login/logout. |
+| `GET /api/dashboard/logs` | Query params: `limit`, `offset`, `status`, `from`, `search`, `tag`. Scoped strictly to `req.user.id` in SaaS mode. |
+| `GET /api/dashboard/logs/:id` | Event timeline + redacted HTML preview (`••••••`). Returns `404` for other users' logs. |
+
+---
+
+## 7. Contributing
+
+Security and deliverability come first — **all security-sensitive PRs require review** and full `npm test` pass (**75 automated tests**). Read [CONTRIBUTING.md](CONTRIBUTING.md) before submitting changes.
 
 ## License
 
