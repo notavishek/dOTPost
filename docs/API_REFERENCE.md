@@ -133,8 +133,8 @@ Session cookies are set with `HttpOnly; SameSite=Strict; Path=/` (plus `Secure` 
 
 | Method & Path | Body / Query | Description |
 | --- | --- | --- |
-| `GET /auth/providers` | — | Returns `{ authEnabled, email, google, github }`. |
-| `POST /auth/signup` | `{ "email", "password" }` | Creates Argon2id user (password >= 10 chars with upper, lower, digit, symbol) and issues access (15m) + refresh (14d) cookies. |
+| `GET /auth/providers` | — | Returns `{ authEnabled, email, google, github, turnstile: { enabled, siteKey } }`. |
+| `POST /auth/signup` | `{ "email", "password", "cf-turnstile-response"?: "..." }` | Creates Argon2id user (password >= 10 chars with upper, lower, digit, symbol), verifies Turnstile server-side when configured, and issues access (15m) + refresh (14d) cookies. |
 | `POST /auth/login` | `{ "email", "password" }` | Authenticates user (`403 ACCOUNT_SUSPENDED` if suspended) and sets session cookies. |
 | `POST /auth/refresh` | `{}` | Rotates one-time refresh token. Replay of an already-used token revokes all user sessions. |
 | `POST /auth/logout` | `{}` | Revokes current session and clears cookies. |

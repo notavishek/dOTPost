@@ -184,6 +184,11 @@ const app = createApp({
     githubClientId: process.env.GITHUB_CLIENT_ID || '',
     githubClientSecret: process.env.GITHUB_CLIENT_SECRET || '',
   },
+  turnstile: {
+    siteKey: process.env.TURNSTILE_SITE_KEY || '',
+    secretKey: process.env.TURNSTILE_SECRET_KEY || process.env.TURNSTILE_SECRET || '',
+    hostnames: process.env.TURNSTILE_HOSTNAMES || '',
+  },
 });
 
 const port = Number(process.env.PORT) || 3000;

@@ -106,6 +106,9 @@ In **Vercel → Project Settings → Environment Variables**, add:
    - Homepage URL: `https://yourdomain.com`
    - Authorization callback URL: `https://yourdomain.com/auth/github/callback`
    - Set `GITHUB_CLIENT_ID` (**Config**) and `GITHUB_CLIENT_SECRET` (**Sensitive**) in Vercel.
+3. **Cloudflare Turnstile (Signup Bot Protection):**
+   - Create a Managed Turnstile widget in Cloudflare Dashboard for your production domain (`yourdomain.com`).
+   - Set `TURNSTILE_SITE_KEY` (**Config**), `TURNSTILE_SECRET_KEY` (**Sensitive**), and optionally `TURNSTILE_HOSTNAMES=yourdomain.com` (**Config**; defaults to `BASE_URL` host). When unset, Turnstile stays disabled.
 
 ### 6. Deploy & Verify
 

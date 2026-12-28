@@ -840,7 +840,13 @@ test('global daily send cap limits total sends across all senders and recipients
 test('OAuth providers endpoint reports configuration and redirects unconfigured providers cleanly', async (t) => {
   const { base } = await startServer(t, { enableAuth: true });
   const prov = await fetch(`${base}/auth/providers`).then((r) => r.json());
-  assert.deepEqual(prov, { authEnabled: true, email: true, google: false, github: false });
+  assert.deepEqual(prov, {
+    authEnabled: true,
+    email: true,
+    google: false,
+    github: false,
+    turnstile: { enabled: false, siteKey: '' },
+  });
 
   const gRes = await fetch(`${base}/auth/google`, { redirect: 'manual' });
   assert.equal(gRes.status, 302);

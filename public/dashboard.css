@@ -179,6 +179,16 @@
   background: var(--color-surface-subtle);
 }
 
+.turnstile-field {
+  margin: var(--space-3) 0 var(--space-4);
+  display: flex;
+  justify-content: center;
+}
+
+.turnstile-field[hidden] {
+  display: none;
+}
+
 .pw-meter-head {
   display: flex;
   align-items: center;

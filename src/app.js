@@ -305,6 +305,8 @@ export function createApp({
   baseUrl = '',
   oauth = {}, // Optional { googleClientId, googleClientSecret, githubClientId, githubClientSecret }
   oauthFetch = globalThis.fetch,
+  turnstile = {}, // Optional { siteKey, secretKey, hostnames }
+  turnstileFetch = globalThis.fetch,
   sendLimit = { windowMs: 15 * 60 * 1000, limit: 5 },
   recipientSendLimit = DEFAULT_RECIPIENT_SEND_LIMIT,
   globalDailyLimit = DEFAULT_GLOBAL_DAILY_LIMIT,
@@ -394,6 +396,60 @@ export function createApp({
   const githubClientSecret = String(oauth?.githubClientSecret || '').trim();
   const googleOAuthEnabled = Boolean(enableAuth && googleClientId && googleClientSecret);
   const githubOAuthEnabled = Boolean(enableAuth && githubClientId && githubClientSecret);
+
+  const turnstileSiteKey = String(turnstile?.siteKey || '').trim();
+  const turnstileSecretKey = String(turnstile?.secretKey || '').trim();
+  const turnstileEnabled = Boolean(enableAuth && turnstileSiteKey && turnstileSecretKey);
+  const rawTurnstileHosts = Array.isArray(turnstile?.hostnames)
+    ? turnstile.hostnames
+    : String(turnstile?.hostnames || '').split(',');
+  const turnstileHostnames = new Set(
+    rawTurnstileHosts.map((h) => String(h || '').trim().toLowerCase()).filter(Boolean),
+  );
+  if (turnstileHostnames.size === 0 && baseUrl) {
+    try {
+      const baseHost = new URL(baseUrl).hostname.toLowerCase();
+      if (baseHost) turnstileHostnames.add(baseHost);
+    } catch {
+      // ignore invalid baseUrl
+    }
+  }
+
+  const verifyTurnstileToken = async (req, token, expectedAction) => {
+    if (typeof token !== 'string' || token.length === 0 || token.length > 2048) {
+      return { ok: false, missing: true };
+    }
+    const clientIp = String(req.ip || req.socket?.remoteAddress || '').trim();
+    const form = new URLSearchParams({
+      secret: turnstileSecretKey,
+      response: token,
+    });
+    if (clientIp) form.set('remoteip', clientIp);
+
+    let data;
+    try {
+      const r = await turnstileFetch('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        signal: AbortSignal.timeout(10_000),
+        body: form.toString(),
+      });
+      if (!r.ok) return { ok: false };
+      data = await r.json();
+    } catch {
+      return { ok: false };
+    }
+
+    if (!data || data.success !== true) return { ok: false };
+    if (expectedAction && data.action !== expectedAction) return { ok: false };
+    if (
+      turnstileHostnames.size > 0 &&
+      !turnstileHostnames.has(String(data.hostname || '').toLowerCase())
+    ) {
+      return { ok: false };
+    }
+    return { ok: true };
+  };
 
   const resolveBaseUrl = (req) => {
     if (baseUrl) return String(baseUrl).replace(/\/+$/, '');
@@ -584,10 +640,14 @@ export function createApp({
   });
 
   const uiHeaders = (req, res, next) => {
+    const csp = turnstileEnabled
+      ? "default-src 'self'; script-src 'self' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; " +
+        "img-src 'self' data:; frame-src https://challenges.cloudflare.com; connect-src 'self' https://challenges.cloudflare.com; " +
+        "frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+      : "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
+        "frame-ancestors 'none'; base-uri 'none'; form-action 'none'";
     res.set({
-      'Content-Security-Policy':
-        "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; " +
-        "frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+      'Content-Security-Policy': csp,
     });
     next();
   };
@@ -821,6 +881,10 @@ export function createApp({
       email: enableAuth,
       google: googleOAuthEnabled,
       github: githubOAuthEnabled,
+      turnstile: {
+        enabled: turnstileEnabled,
+        siteKey: turnstileEnabled ? turnstileSiteKey : '',
+      },
     });
   });
 
@@ -994,6 +1058,27 @@ export function createApp({
     if (passErr) return res.status(400).json({ error: passErr });
 
     if (!(await checkEmailAuthLimit(req, res, email))) return;
+
+    if (turnstileEnabled) {
+      const turnstileToken =
+        typeof req.body?.['cf-turnstile-response'] === 'string'
+          ? req.body['cf-turnstile-response'].trim()
+          : '';
+      const check = await verifyTurnstileToken(req, turnstileToken, 'signup');
+      if (!check.ok) {
+        if (check.missing) {
+          return res.status(400).json({
+            error: 'Please complete the human verification challenge.',
+            code: 'TURNSTILE_REQUIRED',
+          });
+        }
+        await writeAudit(req, 'auth.signup_turnstile_failed', null, { email });
+        return res.status(403).json({
+          error: 'Human verification failed. Please complete the challenge again.',
+          code: 'TURNSTILE_FAILED',
+        });
+      }
+    }
 
     const passwordHash = await hashPassword(password);
     const createdAt = now();

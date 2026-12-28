@@ -26,7 +26,68 @@ const PASSWORD_RULES = [
   { key: 'symbol', test: (v) => /[^A-Za-z0-9]/.test(v) },
 ];
 
-const providerState = { google: true, github: true, loaded: false };
+const providerState = {
+  google: true,
+  github: true,
+  turnstileEnabled: false,
+  turnstileSiteKey: '',
+  loaded: false,
+};
+
+let turnstileWidgetId = null;
+let turnstileToken = '';
+let turnstileScriptPromise = null;
+
+function loadTurnstileScript() {
+  if (window.turnstile) return Promise.resolve(window.turnstile);
+  if (turnstileScriptPromise) return turnstileScriptPromise;
+  turnstileScriptPromise = new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+    script.async = true;
+    script.defer = true;
+    script.onload = () => resolve(window.turnstile);
+    script.onerror = () => reject(new Error('Failed to load Turnstile script'));
+    document.head.appendChild(script);
+  });
+  return turnstileScriptPromise;
+}
+
+async function initTurnstileWidget(siteKey) {
+  if (mode !== 'signup' || !siteKey) return;
+  const field = $('turnstileField');
+  const target = $('turnstileWidget');
+  if (!field || !target) return;
+  field.hidden = false;
+  try {
+    const api = await loadTurnstileScript();
+    if (!api || typeof api.render !== 'function') return;
+    const isDark = document.documentElement.dataset.theme === 'dark';
+    turnstileWidgetId = api.render(target, {
+      sitekey: siteKey,
+      action: 'signup',
+      theme: isDark ? 'dark' : 'light',
+      callback: (token) => {
+        turnstileToken = token || '';
+      },
+      'expired-callback': () => {
+        turnstileToken = '';
+      },
+      'error-callback': () => {
+        turnstileToken = '';
+      },
+    });
+  } catch {
+    showError('Could not load human verification challenge. Refresh the page and try again.');
+  }
+}
+
+function resetTurnstileWidget() {
+  turnstileToken = '';
+  if (turnstileWidgetId !== null && window.turnstile && typeof window.turnstile.reset === 'function') {
+    window.turnstile.reset(turnstileWidgetId);
+  }
+}
 
 function showError(msg) {
   const el = $('authError');
@@ -153,7 +214,12 @@ async function loadProviders() {
     const data = await res.json();
     providerState.google = Boolean(data.google);
     providerState.github = Boolean(data.github);
+    providerState.turnstileEnabled = Boolean(data.turnstile?.enabled && data.turnstile?.siteKey);
+    providerState.turnstileSiteKey = data.turnstile?.siteKey || '';
     providerState.loaded = true;
+    if (providerState.turnstileEnabled) {
+      initTurnstileWidget(providerState.turnstileSiteKey);
+    }
   } catch {
     // Keep default links functional if network check fails
   }
@@ -217,6 +283,10 @@ $('authForm')?.addEventListener('submit', async (e) => {
       $('authPasswordConfirm').focus();
       return;
     }
+    if (providerState.turnstileEnabled && !turnstileToken) {
+      showError('Please complete the human verification challenge.');
+      return;
+    }
   } else if (!password) {
     showError('Enter your password.');
     $('authPassword').focus();
@@ -230,13 +300,18 @@ $('authForm')?.addEventListener('submit', async (e) => {
 
   try {
     const endpoint = mode === 'signup' ? '/auth/signup' : '/auth/login';
+    const payload = { email, password };
+    if (mode === 'signup' && providerState.turnstileEnabled) {
+      payload['cf-turnstile-response'] = turnstileToken;
+    }
     const res = await fetch(endpoint, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify(payload),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
+      if (mode === 'signup' && providerState.turnstileEnabled) resetTurnstileWidget();
       showError(
         res.status === 429
           ? 'Too many attempts. Wait 15 minutes and try again.'
@@ -246,6 +321,7 @@ $('authForm')?.addEventListener('submit', async (e) => {
     }
     window.location.href = '/dashboard';
   } catch {
+    if (mode === 'signup' && providerState.turnstileEnabled) resetTurnstileWidget();
     showError('Could not reach the dOTPost server. Check that it is running and try again.');
   } finally {
     btn.disabled = false;

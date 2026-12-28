@@ -137,3 +137,106 @@ test('self-hosted logs require explicit ALLOW_PUBLIC_DASHBOARD=true opt-in and n
   const openRes = await fetch(`${optedIn.base}/api/dashboard/logs`);
   assert.equal(openRes.status, 200);
 });
+
+test('Turnstile is disabled when keys are unset and signup works unchanged', async (t) => {
+  const { base } = await startServer(t, { enableAuth: true });
+
+  const provRes = await fetch(`${base}/auth/providers`);
+  assert.equal(provRes.status, 200);
+  const prov = await provRes.json();
+  assert.deepEqual(prov.turnstile, { enabled: false, siteKey: '' });
+
+  const signupPage = await fetch(`${base}/signup`);
+  assert.equal(signupPage.status, 200);
+  const csp = signupPage.headers.get('content-security-policy') || '';
+  assert.doesNotMatch(csp, /challenges\.cloudflare\.com/);
+
+  const signupRes = await fetch(`${base}/auth/signup`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ email: 'noturnstile@example.com', password: 'StrongPassword123!' }),
+  });
+  assert.equal(signupRes.status, 201);
+});
+
+test('Turnstile enforces server-side siteverify on signup and updates CSP when keys are set', async (t) => {
+  const calls = [];
+  let nextOutcome = { ok: true, json: async () => ({ success: true, action: 'signup', hostname: 'dotpost.example.com' }) };
+
+  const { base } = await startServer(t, {
+    enableAuth: true,
+    baseUrl: 'https://dotpost.example.com',
+    turnstile: {
+      siteKey: '0x4AAAAAA_sitekey',
+      secretKey: '0x4AAAAAA_secret',
+      hostnames: ['dotpost.example.com'],
+    },
+    turnstileFetch: async (url, init) => {
+      calls.push({ url: String(url), init });
+      if (nextOutcome instanceof Error) throw nextOutcome;
+      return nextOutcome;
+    },
+  });
+
+  // Providers exposes siteKey (never secretKey)
+  const prov = await (await fetch(`${base}/auth/providers`)).json();
+  assert.deepEqual(prov.turnstile, { enabled: true, siteKey: '0x4AAAAAA_sitekey' });
+  assert.equal(prov.turnstile.secretKey, undefined);
+
+  // CSP on /signup allows Turnstile script and iframe
+  const signupPage = await fetch(`${base}/signup`);
+  const csp = signupPage.headers.get('content-security-policy') || '';
+  assert.match(csp, /script-src[^;]*https:\/\/challenges\.cloudflare\.com/);
+  assert.match(csp, /frame-src[^;]*https:\/\/challenges\.cloudflare\.com/);
+
+  const postSignup = (email, token) =>
+    fetch(`${base}/auth/signup`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-forwarded-for': '198.51.100.42' },
+      body: JSON.stringify({
+        email,
+        password: 'StrongPassword123!',
+        ...(token !== undefined ? { 'cf-turnstile-response': token } : {}),
+      }),
+    });
+
+  // 1. Missing token -> 400
+  const missing = await postSignup('u1@example.com', undefined);
+  assert.equal(missing.status, 400);
+  assert.equal((await missing.json()).code, 'TURNSTILE_REQUIRED');
+  assert.equal(calls.length, 0);
+
+  // 2. Siteverify rejects token -> 403
+  nextOutcome = { ok: true, json: async () => ({ success: false, 'error-codes': ['invalid-input-response'] }) };
+  const bad = await postSignup('u1@example.com', 'bad-token');
+  assert.equal(bad.status, 403);
+  assert.equal((await bad.json()).code, 'TURNSTILE_FAILED');
+
+  // 3. Wrong action -> 403
+  nextOutcome = { ok: true, json: async () => ({ success: true, action: 'login', hostname: 'dotpost.example.com' }) };
+  const wrongAction = await postSignup('u1@example.com', 'wrong-action-token');
+  assert.equal(wrongAction.status, 403);
+
+  // 4. Wrong hostname -> 403
+  nextOutcome = { ok: true, json: async () => ({ success: true, action: 'signup', hostname: 'evil.example.com' }) };
+  const wrongHost = await postSignup('u1@example.com', 'wrong-host-token');
+  assert.equal(wrongHost.status, 403);
+
+  // 5. Network / upstream failure -> fails closed with 403
+  nextOutcome = new Error('network timeout');
+  const netFail = await postSignup('u1@example.com', 'net-err-token');
+  assert.equal(netFail.status, 403);
+
+  // 6. Valid token -> 201 and siteverify received canonical form-encoded fields
+  nextOutcome = { ok: true, json: async () => ({ success: true, action: 'signup', hostname: 'dotpost.example.com' }) };
+  const ok = await postSignup('u1@example.com', 'valid-token-123');
+  assert.equal(ok.status, 201);
+
+  const lastCall = calls.at(-1);
+  assert.equal(lastCall.url, 'https://challenges.cloudflare.com/turnstile/v0/siteverify');
+  assert.equal(lastCall.init.method, 'POST');
+  const sentParams = new URLSearchParams(String(lastCall.init.body));
+  assert.equal(sentParams.get('secret'), '0x4AAAAAA_secret');
+  assert.equal(sentParams.get('response'), 'valid-token-123');
+  assert.equal(sentParams.get('remoteip'), '198.51.100.42');
+});
