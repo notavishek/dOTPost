@@ -86,6 +86,19 @@ function showDashError(msg) {
   $('dashError').hidden = false;
 }
 
+function isAdminLoginMode() {
+  return new URLSearchParams(window.location.search).get('admin') === '1';
+}
+
+function redirectOrShowLogin() {
+  if (state.authEnabled && !isAdminLoginMode()) {
+    window.location.replace('/login');
+    return;
+  }
+  showSection('login');
+  if (state.adminPasswordEnabled) $('dashPass')?.focus();
+}
+
 function showSection(section) {
   state.section = section;
   $('bootLoading').hidden = true;
@@ -117,17 +130,15 @@ function showSection(section) {
 
   $('logoutBtn').hidden = !authed || !state.requiresAuth;
   $('navLogin').hidden = !state.authEnabled || Boolean(state.user);
-  $('saasAuthLinks').hidden = !state.authEnabled;
+  const showAdminOnly = !state.authEnabled || isAdminLoginMode();
+  $('saasAuthLinks').hidden = showAdminOnly || !state.authEnabled;
   const adminBox = $('adminLoginBox');
-  adminBox.hidden = !state.adminPasswordEnabled;
-  if (state.adminPasswordEnabled) {
-    const standalone = !state.authEnabled;
-    adminBox.classList.toggle('standalone', standalone);
-    adminBox.open = standalone;
+  adminBox.hidden = !state.adminPasswordEnabled || !showAdminOnly;
+  if (!adminBox.hidden) {
+    adminBox.classList.add('standalone');
+    adminBox.open = true;
     if ($('loginViewSub')) {
-      $('loginViewSub').textContent = standalone
-        ? 'Enter the DASHBOARD_PASSWORD configured on this self-hosted instance.'
-        : 'Sign in with Google, GitHub, or email to inspect your sender mailboxes, API keys, and delivery traces.';
+      $('loginViewSub').textContent = 'Enter your configured DASHBOARD_PASSWORD to access instance logs.';
     }
   }
 
@@ -167,7 +178,7 @@ function handleApiFailure(res, context) {
   if (res.status === 401) {
     stopPolling();
     showDashError('');
-    showSection('login');
+    redirectOrShowLogin();
     return true;
   }
   if (res.status === 429) {
@@ -902,14 +913,14 @@ $('loginForm').addEventListener('submit', async (e) => {
 
 $('logoutBtn').addEventListener('click', async () => {
   stopPolling();
-  if (state.user) {
+  const wasUser = Boolean(state.user);
+  if (wasUser) {
     await fetchJson('/auth/logout', {});
     state.user = null;
   } else {
     await fetchJson('/api/dashboard/logout', {});
   }
-  showSection('login');
-  $('dashPass')?.focus();
+  redirectOrShowLogin();
 });
 
 $('addSenderForm')?.addEventListener('submit', async (e) => {
@@ -1066,8 +1077,7 @@ window.addEventListener('popstate', () => {
   state.adminPasswordEnabled = Boolean(res.data.adminPasswordEnabled);
   state.requiresAuth = Boolean(res.data.requiresAuth);
   if (state.requiresAuth && !res.data.authenticated) {
-    showSection('login');
-    if (state.adminPasswordEnabled && !state.authEnabled) $('dashPass')?.focus();
+    redirectOrShowLogin();
     return;
   }
   await enterDashboard();
