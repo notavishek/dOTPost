@@ -63,10 +63,10 @@
                 <div class="journey-progress-fill" id="jProgressFill"></div>
               </div>
               <div class="journey-jumps" role="group" aria-label="Jump to stage">
-                <button type="button" class="journey-jump active" data-jump="0.06"><span>01</span> Lock</button>
-                <button type="button" class="journey-jump" data-jump="0.36"><span>02</span> Clean</button>
-                <button type="button" class="journey-jump" data-jump="0.68"><span>03</span> Deliver</button>
-                <button type="button" class="journey-jump" data-jump="0.96"><span>04</span> Verify</button>
+                <button type="button" class="journey-jump active" data-jump="0.04"><span class="j-dot" aria-hidden="true"></span>Lock</button>
+                <button type="button" class="journey-jump" data-jump="0.36"><span class="j-dot" aria-hidden="true"></span>Clean</button>
+                <button type="button" class="journey-jump" data-jump="0.66"><span class="j-dot" aria-hidden="true"></span>Deliver</button>
+                <button type="button" class="journey-jump" data-jump="0.94"><span class="j-dot" aria-hidden="true"></span>Verify</button>
               </div>
             </div>
 
@@ -193,58 +193,52 @@
             </div>
           </div>
 
-          <!-- Companion Scroll Box: 3D Isometric Layer Explosion (Synced to same scroll) -->
+          <!-- Companion Scroll Box: Variant 1 Extruded 3D Isometric Blueprint Stack -->
           <div class="journey-iso-card" aria-label="Three security layers expanding as you scroll">
             <div class="iso-head">
               <span class="iso-title">Inside every code · 3 protection layers</span>
-              <span class="iso-pill" id="jIsoStatus">01 · Locking code</span>
             </div>
-            <div class="iso-body">
+            <div class="iso-blueprint">
               <div class="iso-scene" aria-hidden="true">
+                <svg viewBox="0 0 320 220" class="iso-pins-svg" id="jIsoPins">
+                  <line x1="94" y1="54" x2="94" y2="166" class="iso-pin-line" />
+                  <line x1="226" y1="54" x2="226" y2="166" class="iso-pin-line" />
+                </svg>
                 <div class="iso-stack" id="jIsoStack">
-                  <div class="iso-layer iso-layer-vault" id="jIsoL3">
-                    <div>
-                      <span class="iso-layer-kicker">Layer 3 · Vault</span>
-                      <strong class="iso-layer-name">Single-use 5-min lock</strong>
-                    </div>
-                    <span class="iso-layer-tag">••••••</span>
+                  <div class="iso-slab iso-slab-vault" id="jIsoL3">
+                    <span class="iso-slab-kicker">VAULT</span>
+                    <span class="iso-slab-val">••••••</span>
                   </div>
-                  <div class="iso-layer iso-layer-tls" id="jIsoL2">
-                    <div>
-                      <span class="iso-layer-kicker">Layer 2 · Transport</span>
-                      <strong class="iso-layer-name">Your Workspace TLS</strong>
-                    </div>
-                    <span class="iso-layer-tag">SPF · DKIM</span>
+                  <div class="iso-slab iso-slab-tls" id="jIsoL2">
+                    <span class="iso-slab-kicker">TLS 1.3</span>
+                    <span class="iso-slab-val">SPF · DKIM</span>
                   </div>
-                  <div class="iso-layer iso-layer-inbox" id="jIsoL1">
-                    <div>
-                      <span class="iso-layer-kicker">Layer 1 · Inbox</span>
-                      <strong class="iso-layer-name">Clean OTP email</strong>
-                    </div>
-                    <span class="iso-layer-code" id="jIsoCode">482-917</span>
+                  <div class="iso-slab iso-slab-inbox" id="jIsoL1">
+                    <span class="iso-slab-kicker">INBOX</span>
+                    <span class="iso-slab-val" id="jIsoCode">482-917</span>
                   </div>
                 </div>
               </div>
-              <div class="iso-legend" id="jIsoLegend">
-                <div class="iso-legend-item" data-layer="inbox">
-                  <span class="iso-legend-dot dot-inbox"></span>
+              <div class="iso-callouts" id="jIsoLegend">
+                <div class="iso-callout iso-callout-inbox" id="jIsoCall1" data-layer="inbox">
+                  <span class="iso-leader" aria-hidden="true"></span>
                   <div>
-                    <strong>Layer 1 · Clean Inbox Email</strong>
-                    <span>No tracking pixels, stripped HTML, clear 6-digit code.</span>
+                    <strong>01 · Clean Inbox Email</strong>
+                    <span>No trackers · safe HTML · clear 6-digit code</span>
                   </div>
                 </div>
-                <div class="iso-legend-item" data-layer="tls">
-                  <span class="iso-legend-dot dot-tls"></span>
+                <div class="iso-callout iso-callout-tls" id="jIsoCall2" data-layer="tls">
+                  <span class="iso-leader" aria-hidden="true"></span>
                   <div>
-                    <strong>Layer 2 · Your Workspace TLS</strong>
-                    <span>Sent directly from your domain with SPF, DKIM &amp; DMARC.</span>
+                    <strong>02 · Your Workspace TLS</strong>
+                    <span>SPF · DKIM · DMARC authenticated mailbox</span>
                   </div>
                 </div>
-                <div class="iso-legend-item" data-layer="vault">
-                  <span class="iso-legend-dot dot-vault"></span>
+                <div class="iso-callout iso-callout-vault" id="jIsoCall3" data-layer="vault">
+                  <span class="iso-leader" aria-hidden="true"></span>
                   <div>
-                    <strong>Layer 3 · Single-Use Vault</strong>
-                    <span>Masked as ••••••, expires in 5 min, burned after 1 match.</span>
+                    <strong>03 · Single-Use Vault</strong>
+                    <span>5-min expiry · 5 tries max · burned on match</span>
                   </div>
                 </div>
               </div>

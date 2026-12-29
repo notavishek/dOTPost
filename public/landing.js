@@ -243,9 +243,11 @@ $('copyCloneBtn')?.addEventListener('click', async (e) => {
   const isoL1 = $('jIsoL1');
   const isoL2 = $('jIsoL2');
   const isoL3 = $('jIsoL3');
+  const isoPins = $('jIsoPins');
+  const isoCall1 = $('jIsoCall1');
+  const isoCall2 = $('jIsoCall2');
+  const isoCall3 = $('jIsoCall3');
   const isoCode = $('jIsoCode');
-  const isoStatus = $('jIsoStatus');
-  const isoLegendItems = Array.from(document.querySelectorAll('#jIsoLegend .iso-legend-item'));
   const jumpBtns = Array.from(document.querySelectorAll('.journey-jump'));
   const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -276,20 +278,23 @@ $('copyCloneBtn')?.addEventListener('click', async (e) => {
 
   function applyVisuals(p) {
     const clamped = Math.max(0, Math.min(1, p));
+    // All 3 animations (card stack, mail route, cipher drums) finish together at 0.88,
+    // leaving just one scroll tick (0.88 -> 1.00) to hold the verified state before releasing.
+    const animP = Math.max(0, Math.min(1, clamped / 0.88));
+
     if (progressFill) {
-      progressFill.style.transform = `scaleX(${Math.max(0.02, clamped).toFixed(4)})`;
+      progressFill.style.transform = `scaleX(${Math.max(0.02, animP).toFixed(4)})`;
     }
 
-    const slideIdx = clamped < 0.25 ? 0 : clamped < 0.52 ? 1 : clamped < 0.79 ? 2 : 3;
+    const slideIdx = clamped < 0.24 ? 0 : clamped < 0.54 ? 1 : clamped < 0.84 ? 2 : 3;
     setSlide(slideIdx);
 
-    // Mechanical Cipher Drum wheels spin continuously with staggered scroll physics
-    // and lock dead-center onto ✓ once each wheel completes its travel.
+    // Mechanical Cipher Drum wheels spin in lockstep and land dead-center on ✓ at clamped = 0.88
     drums.forEach((d, i) => {
       if (!d.strip) return;
       const cellH = d.strip.firstElementChild?.getBoundingClientRect().height || 44;
-      const startAt = 0.03 + i * 0.024;
-      const endAt = 0.77 + i * 0.024;
+      const startAt = 0.02 + i * 0.02;
+      const endAt = 0.78 + i * 0.02;
       const localP = Math.max(0, Math.min(1, (clamped - startAt) / (endAt - startAt)));
       const y = -(localP * (d.cells - 1) * cellH);
       d.strip.style.transform = `translateY(${y.toFixed(2)}px)`;
@@ -297,56 +302,47 @@ $('copyCloneBtn')?.addEventListener('click', async (e) => {
       d.win.classList.toggle('is-verified', localP >= 0.995);
     });
 
-    // Companion Box: Progressive 3D Card Flip-Out (painter's-order z-index = zero Z-intersection!)
+    // Companion Box: Variant 1 Extruded 3D Isometric Blueprint Stack (finishes at 0.88 in sync)
     if (isoStack && isoL1 && isoL2 && isoL3) {
       const isCompact = window.innerWidth < 768;
+      const isShortDesktop = !isCompact && window.innerHeight <= 760;
       const easeOut = (x) => 1 - Math.pow(1 - Math.max(0, Math.min(1, x)), 3);
-      const t1 = reducedMotion ? 1 : easeOut((clamped - 0.04) / 0.42);
-      const t2 = reducedMotion ? 1 : easeOut((clamped - 0.24) / 0.42);
-      const t3 = reducedMotion ? 1 : easeOut((clamped - 0.44) / 0.42);
+      const e = reducedMotion ? 1 : easeOut((clamped - 0.02) / 0.86);
+      const maxLift = isCompact ? 38 : isShortDesktop ? 44 : 58;
+      const lift = e * maxLift;
+      const tiltFactor = 0.35 + 0.65 * e;
+      const isoBase = `perspective(1000px) rotateX(${(54 * tiltFactor).toFixed(1)}deg) rotateZ(${(-38 * tiltFactor).toFixed(1)}deg)`;
 
-      const stepY = isCompact ? 56 : 63;
-      const stepX = isCompact ? 4 : 22;
-      const tiltZ = isCompact ? 1.2 : 2.2;
-      const flip1 = Math.sin(t1 * Math.PI) * -22;
-      const flip2 = Math.sin(t2 * Math.PI) * 14;
-      const flip3 = Math.sin(t3 * Math.PI) * 22;
-
-      isoStack.style.transform = '';
-
-      // Each card uses its own perspective() so z-index strictly prevents any 3D slicing
-      isoL1.style.transform = `perspective(900px) translate3d(${(-stepX * t1).toFixed(1)}px, ${(-stepY * t1).toFixed(1)}px, 0px) rotateX(${(6 * t1).toFixed(1)}deg) rotateY(${flip1.toFixed(1)}deg) rotateZ(${(-tiltZ * t1).toFixed(1)}deg)`;
-      isoL2.style.transform = `perspective(900px) translate3d(0px, 0px, 0px) rotateX(${(6 * t2).toFixed(1)}deg) rotateY(${flip2.toFixed(1)}deg)`;
-      isoL3.style.transform = `perspective(900px) translate3d(${(stepX * t3).toFixed(1)}px, ${(stepY * t3).toFixed(1)}px, 0px) rotateX(${(6 * t3).toFixed(1)}deg) rotateY(${flip3.toFixed(1)}deg) rotateZ(${(tiltZ * t3).toFixed(1)}deg)`;
+      isoL1.style.transform = `translateY(${(-lift).toFixed(1)}px) ${isoBase}`;
+      isoL2.style.transform = `translateY(0px) ${isoBase}`;
+      isoL3.style.transform = `translateY(${lift.toFixed(1)}px) ${isoBase}`;
 
       const isVerified = slideIdx === 3;
+      isoL1.classList.toggle('is-active', !isVerified && e > 0.2);
       isoL1.classList.toggle('is-verified', isVerified);
+      isoL2.classList.toggle('is-active', !isVerified && e > 0.42);
       isoL2.classList.toggle('is-verified', isVerified);
       isoL3.classList.toggle('is-verified', isVerified);
+
+      if (isoPins) isoPins.style.opacity = (e * 0.55).toFixed(2);
       if (isoCode) {
         isoCode.textContent = isVerified ? 'Verified ✓' : slideIdx === 0 ? '••••••' : '482-917';
       }
-      if (isoStatus) {
-        const labels = [
-          '01 · Locking code',
-          '02 · Flipping out layers',
-          '03 · Direct TLS route',
-          '04 · All 3 layers verified ✓',
-        ];
-        isoStatus.textContent = labels[slideIdx];
-        isoStatus.classList.toggle('is-verified', isVerified);
-      }
-      // Highlight matching legend row for current scroll stage
-      const activeLayerKey = slideIdx === 0 ? 'vault' : slideIdx === 1 ? 'inbox' : slideIdx === 2 ? 'tls' : '';
-      isoLegendItems.forEach((item) => {
-        item.classList.toggle('is-active', !isVerified && item.dataset.layer === activeLayerKey);
-        item.classList.toggle('is-done', isVerified);
-      });
+
+      const revealCallout = (el, start) => {
+        if (!el) return;
+        const c = reducedMotion ? 1 : easeOut((clamped - start) / 0.28);
+        el.style.opacity = c.toFixed(2);
+        el.style.transform = `translateX(${((1 - c) * 12).toFixed(1)}px)`;
+      };
+      revealCallout(isoCall1, 0.08);
+      revealCallout(isoCall2, 0.34);
+      revealCallout(isoCall3, 0.60);
     }
 
-    // Smoothly damped gliding envelope + subtle banking tilt on both desktop & mobile routes
+    // Gliding envelope finishes arriving at Primary Inbox right at clamped = 0.88
     for (const r of routes) {
-      const dist = clamped * r.len;
+      const dist = animP * r.len;
       const pt = r.path.getPointAtLength(dist);
       const ahead = r.path.getPointAtLength(Math.min(r.len, dist + 2));
       const behind = r.path.getPointAtLength(Math.max(0, dist - 2));
@@ -357,9 +353,9 @@ $('copyCloneBtn')?.addEventListener('click', async (e) => {
         'transform',
         `translate(${pt.x.toFixed(2)}, ${pt.y.toFixed(2)}) rotate(${tilt.toFixed(2)})`,
       );
-      r.fill.style.strokeDashoffset = ((1 - clamped) * r.len).toFixed(2);
-      r.nodeSmtp?.classList.toggle('is-active', clamped >= 0.5);
-      r.boxPrimary?.classList.toggle('is-delivered', clamped >= 0.93);
+      r.fill.style.strokeDashoffset = ((1 - animP) * r.len).toFixed(2);
+      r.nodeSmtp?.classList.toggle('is-active', animP >= 0.5);
+      r.boxPrimary?.classList.toggle('is-delivered', animP >= 0.96);
     }
   }
 
