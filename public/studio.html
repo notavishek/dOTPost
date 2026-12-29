@@ -19,6 +19,7 @@
           <nav class="nav" aria-label="Primary">
             <a href="/" class="nav-link">Overview</a>
             <a href="/studio" class="nav-link active">Templates</a>
+            <a href="/free-email-otp-api" class="nav-link">Pricing</a>
             <a href="/dashboard" class="nav-link" id="navLogsLink" hidden>Logs</a>
             <a href="/keys" class="nav-link" id="navKeysLink" hidden>Senders &amp; Keys</a>
           </nav>
@@ -153,12 +154,21 @@
               </div>
               <div class="xray-panel" id="pvDeliverability" hidden>
                 <button type="button" class="xray-toggle" id="pvXrayToggle" aria-expanded="false" aria-controls="pvXrayBody">
-                  <span id="pvDeliverabilityText">Deliverability X-Ray</span>
+                  <span class="xray-head-left">
+                    <span class="xray-dot" id="pvXrayDot" aria-hidden="true"></span>
+                    <span class="xray-copy">
+                      <strong class="xray-title" id="pvDeliverabilityText">Inbox safety check</strong>
+                      <span class="xray-sub" id="pvDeliverabilitySub">Checking spam &amp; safety signals…</span>
+                    </span>
+                  </span>
                   <span class="xray-right">
-                    <span class="deliverability-grade" id="pvDeliverabilityGrade">Grade A (100/100)</span>
-                    <span class="xray-caret" id="pvXrayCaret" aria-hidden="true">Inspect</span>
+                    <span class="deliverability-grade" id="pvDeliverabilityGrade">100 / 100</span>
+                    <span class="xray-caret" id="pvXrayCaret" aria-hidden="true">See checks</span>
                   </span>
                 </button>
+                <div class="xray-meter" aria-hidden="true">
+                  <div class="xray-meter-fill" id="pvXrayMeterFill"></div>
+                </div>
                 <div class="xray-body" id="pvXrayBody" hidden>
                   <ul class="xray-list" id="pvXrayList"></ul>
                 </div>

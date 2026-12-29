@@ -234,7 +234,18 @@ $('copyCloneBtn')?.addEventListener('click', async (e) => {
   if (!track || routes.length === 0) return;
 
   const slides = Array.from(document.querySelectorAll('.journey-slide'));
-  const digits = Array.from(document.querySelectorAll('.j-digit'));
+  const drums = Array.from(document.querySelectorAll('.j-drum')).map((win) => {
+    const strip = win.querySelector('.j-drum-strip');
+    const cells = strip ? strip.children.length : 1;
+    return { win, strip, cells };
+  });
+  const isoStack = $('jIsoStack');
+  const isoL1 = $('jIsoL1');
+  const isoL2 = $('jIsoL2');
+  const isoL3 = $('jIsoL3');
+  const isoCode = $('jIsoCode');
+  const isoStatus = $('jIsoStatus');
+  const isoLegendItems = Array.from(document.querySelectorAll('#jIsoLegend .iso-legend-item'));
   const jumpBtns = Array.from(document.querySelectorAll('.journey-jump'));
   const reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -272,12 +283,66 @@ $('copyCloneBtn')?.addEventListener('click', async (e) => {
     const slideIdx = clamped < 0.25 ? 0 : clamped < 0.52 ? 1 : clamped < 0.79 ? 2 : 3;
     setSlide(slideIdx);
 
-    // 6-digit OTP boxes fill in smoothly as you scroll, turn verified green on stage 4
-    digits.forEach((d, i) => {
-      const revealed = clamped >= i * 0.04;
-      d.classList.toggle('revealed', revealed);
-      d.classList.toggle('verified', slideIdx === 3);
+    // Mechanical Cipher Drum wheels spin continuously with staggered scroll physics
+    // and lock dead-center onto ✓ once each wheel completes its travel.
+    drums.forEach((d, i) => {
+      if (!d.strip) return;
+      const cellH = d.strip.firstElementChild?.getBoundingClientRect().height || 44;
+      const startAt = 0.03 + i * 0.024;
+      const endAt = 0.77 + i * 0.024;
+      const localP = Math.max(0, Math.min(1, (clamped - startAt) / (endAt - startAt)));
+      const y = -(localP * (d.cells - 1) * cellH);
+      d.strip.style.transform = `translateY(${y.toFixed(2)}px)`;
+      d.win.classList.toggle('is-spinning', localP > 0.02 && localP < 0.995);
+      d.win.classList.toggle('is-verified', localP >= 0.995);
     });
+
+    // Companion Box: Progressive 3D Card Flip-Out (painter's-order z-index = zero Z-intersection!)
+    if (isoStack && isoL1 && isoL2 && isoL3) {
+      const isCompact = window.innerWidth < 768;
+      const easeOut = (x) => 1 - Math.pow(1 - Math.max(0, Math.min(1, x)), 3);
+      const t1 = reducedMotion ? 1 : easeOut((clamped - 0.04) / 0.42);
+      const t2 = reducedMotion ? 1 : easeOut((clamped - 0.24) / 0.42);
+      const t3 = reducedMotion ? 1 : easeOut((clamped - 0.44) / 0.42);
+
+      const stepY = isCompact ? 56 : 63;
+      const stepX = isCompact ? 4 : 22;
+      const tiltZ = isCompact ? 1.2 : 2.2;
+      const flip1 = Math.sin(t1 * Math.PI) * -22;
+      const flip2 = Math.sin(t2 * Math.PI) * 14;
+      const flip3 = Math.sin(t3 * Math.PI) * 22;
+
+      isoStack.style.transform = '';
+
+      // Each card uses its own perspective() so z-index strictly prevents any 3D slicing
+      isoL1.style.transform = `perspective(900px) translate3d(${(-stepX * t1).toFixed(1)}px, ${(-stepY * t1).toFixed(1)}px, 0px) rotateX(${(6 * t1).toFixed(1)}deg) rotateY(${flip1.toFixed(1)}deg) rotateZ(${(-tiltZ * t1).toFixed(1)}deg)`;
+      isoL2.style.transform = `perspective(900px) translate3d(0px, 0px, 0px) rotateX(${(6 * t2).toFixed(1)}deg) rotateY(${flip2.toFixed(1)}deg)`;
+      isoL3.style.transform = `perspective(900px) translate3d(${(stepX * t3).toFixed(1)}px, ${(stepY * t3).toFixed(1)}px, 0px) rotateX(${(6 * t3).toFixed(1)}deg) rotateY(${flip3.toFixed(1)}deg) rotateZ(${(tiltZ * t3).toFixed(1)}deg)`;
+
+      const isVerified = slideIdx === 3;
+      isoL1.classList.toggle('is-verified', isVerified);
+      isoL2.classList.toggle('is-verified', isVerified);
+      isoL3.classList.toggle('is-verified', isVerified);
+      if (isoCode) {
+        isoCode.textContent = isVerified ? 'Verified ✓' : slideIdx === 0 ? '••••••' : '482-917';
+      }
+      if (isoStatus) {
+        const labels = [
+          '01 · Locking code',
+          '02 · Flipping out layers',
+          '03 · Direct TLS route',
+          '04 · All 3 layers verified ✓',
+        ];
+        isoStatus.textContent = labels[slideIdx];
+        isoStatus.classList.toggle('is-verified', isVerified);
+      }
+      // Highlight matching legend row for current scroll stage
+      const activeLayerKey = slideIdx === 0 ? 'vault' : slideIdx === 1 ? 'inbox' : slideIdx === 2 ? 'tls' : '';
+      isoLegendItems.forEach((item) => {
+        item.classList.toggle('is-active', !isVerified && item.dataset.layer === activeLayerKey);
+        item.classList.toggle('is-done', isVerified);
+      });
+    }
 
     // Smoothly damped gliding envelope + subtle banking tilt on both desktop & mobile routes
     for (const r of routes) {
@@ -331,14 +396,23 @@ $('copyCloneBtn')?.addEventListener('click', async (e) => {
     }
   }
 
+  const stickyEl = track.querySelector('.journey-sticky');
+
   jumpBtns.forEach((btn, idx) => {
     btn.addEventListener('click', () => {
-      if (reducedMotion) {
-        currentP = targetP = [0.06, 0.36, 0.68, 0.96][idx];
-        applyVisuals(currentP);
+      const frac = Number(btn.dataset.jump);
+      const isStatic = stickyEl && getComputedStyle(stickyEl).position !== 'sticky';
+      if (reducedMotion || isStatic) {
+        targetP = frac;
+        if (reducedMotion) {
+          currentP = targetP;
+          applyVisuals(currentP);
+        } else if (!rafId) {
+          lastFrameTs = 0;
+          rafId = requestAnimationFrame(tick);
+        }
         return;
       }
-      const frac = Number(btn.dataset.jump);
       const scrollable = Math.max(1, track.offsetHeight - window.innerHeight);
       const top = track.getBoundingClientRect().top + window.scrollY + frac * scrollable;
       window.scrollTo({ top, behavior: 'smooth' });

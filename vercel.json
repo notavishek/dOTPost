@@ -8,6 +8,7 @@
     }
   },
   "rewrites": [
+    { "source": "/free-email-otp-api", "destination": "/free-email-otp-api.html" },
     { "source": "/studio", "destination": "/studio.html" },
     { "source": "/dashboard", "destination": "/dashboard.html" },
     { "source": "/keys", "destination": "/keys.html" },

@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Free Email OTP API for Node.js &amp; Provider Comparison | dOTPost</title>
+    <meta
+      name="description"
+      content="dOTPost is an open-source email OTP API that sends and verifies 6-digit codes from your own Google Workspace or Gmail mailbox with no per-email fee. See free limits and compare dOTPost with Resend, Supabase Auth, Clerk, and SignOps."
+    />
+    <link rel="canonical" href="https://dotpost.asf.run/free-email-otp-api" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <script src="/theme.js"></script>
+    <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/public-pages.css" />
+  </head>
+  <body>
+    <a href="#mainContent" class="skip-link">Skip to main content</a>
+
+    <header class="top">
+      <div class="wrap top-bar">
+        <div class="top-left">
+          <a href="/" class="brand" aria-label="dOTPost home">
+            <img src="/logo.png" alt="dOTPost" class="brand-logo" width="106" height="24" />
+          </a>
+          <nav class="nav" aria-label="Primary">
+            <a href="/" class="nav-link">Overview</a>
+            <a href="/studio" class="nav-link">Templates</a>
+            <a href="/free-email-otp-api" class="nav-link active" aria-current="page">Pricing</a>
+          </nav>
+        </div>
+        <div class="top-right">
+          <button
+            type="button"
+            class="theme-toggle"
+            id="themeToggleBtn"
+            aria-label="Switch to dark mode"
+            aria-pressed="false"
+            title="Switch theme"
+          >
+            <svg class="icon" aria-hidden="true"><use href="/icons/sprite.svg#icon-moon"></use></svg>
+          </button>
+          <a href="/login" class="ghost small-btn">Sign in</a>
+          <a href="/signup" class="primary small-btn">Create account</a>
+        </div>
+      </div>
+    </header>
+
+    <main id="mainContent" class="wrap pub-main">
+      <article class="pub-article">
+        <header class="pub-hero">
+          <h1>Free email OTP API for Node.js</h1>
+
+          <p class="pub-answer">
+            dOTPost is an open-source email OTP API that sends and verifies 6-digit codes from your own Google Workspace or Gmail mailbox, with no per-email fee. Google Workspace is strongly recommended for live apps.
+          </p>
+
+          <div class="pub-actions">
+            <a href="/signup" class="primary btn-link">Create hosted account</a>
+            <a href="/studio" class="secondary btn-link">Open template studio</a>
+            <a
+              href="https://github.com/notavishek/dOTPost#readme"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="ghost btn-link"
+            >Read docs on GitHub</a>
+          </div>
+        </header>
+
+        <section class="pub-section" aria-labelledby="limitsSummaryHeading">
+          <h2 id="limitsSummaryHeading">Published limits at a glance</h2>
+          <div class="pub-stat-grid">
+            <div class="pub-stat">
+              <span class="pub-stat-value">5 / 15 min</span>
+              <span class="pub-stat-label">Per sender and recipient</span>
+            </div>
+            <div class="pub-stat">
+              <span class="pub-stat-value">10 / 15 min</span>
+              <span class="pub-stat-label">Per recipient email</span>
+            </div>
+            <div class="pub-stat">
+              <span class="pub-stat-value">1,000 / day</span>
+              <span class="pub-stat-label">Daily global send cap</span>
+            </div>
+            <div class="pub-stat">
+              <span class="pub-stat-value">5 minutes</span>
+              <span class="pub-stat-label">Code expiry (5 tries max)</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="pub-section" aria-labelledby="pricingTableHeading">
+          <h2 id="pricingTableHeading">What is free, what costs money, and every limit</h2>
+          <p class="pub-lead-note">
+            Self-hosted dOTPost is MIT-licensed and free to run on your own hosting. The hosted version is free within the limits below. dOTPost never charges per email; if you use Google Workspace, Google bills separately for your mailbox.
+          </p>
+
+          <div class="pub-table-wrap">
+            <table class="pub-table" aria-labelledby="pricingTableHeading">
+              <thead>
+                <tr>
+                  <th scope="col">Feature</th>
+                  <th scope="col">Self-Hosted</th>
+                  <th scope="col">Free Hosted (Vercel)</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">Setup &amp; platform cost</th>
+                  <td data-label="Self-Hosted">$0 for dOTPost (use your own server or hosting)</td>
+                  <td data-label="Free Hosted (Vercel)">$0 (no credit card required)</td>
+                </tr>
+                <tr>
+                  <th scope="row">Per-email fee</th>
+                  <td data-label="Self-Hosted">$0</td>
+                  <td data-label="Free Hosted (Vercel)">$0</td>
+                </tr>
+                <tr>
+                  <th scope="row">Google Workspace vs personal Gmail</th>
+                  <td data-label="Self-Hosted">Google Workspace strongly recommended (personal @gmail.com is discouraged because Google can throttle or lock accounts)</td>
+                  <td data-label="Free Hosted (Vercel)">Google Workspace strongly recommended (personal @gmail.com is discouraged and capped at 25/day with a risk waiver)</td>
+                </tr>
+                <tr>
+                  <th scope="row">Daily sending limit</th>
+                  <td data-label="Self-Hosted">1,000 codes / day default (adjustable; up to 2,000 / day per Workspace mailbox)</td>
+                  <td data-label="Free Hosted (Vercel)">1,000 codes / day shared (100 / day for new accounts, 500 / day after 7 days)</td>
+                </tr>
+                <tr>
+                  <th scope="row">Short-term rate limits</th>
+                  <td data-label="Self-Hosted">5 codes / 15 min per sender; 10 codes / 15 min per recipient</td>
+                  <td data-label="Free Hosted (Vercel)">5 codes / 15 min per sender; 10 codes / 15 min per recipient</td>
+                </tr>
+                <tr>
+                  <th scope="row">Code expiry &amp; max tries</th>
+                  <td data-label="Self-Hosted">5 minutes, up to 5 guesses (24-hour lock after 15 wrong tries)</td>
+                  <td data-label="Free Hosted (Vercel)">5 minutes, up to 5 guesses (24-hour lock after 15 wrong tries)</td>
+                </tr>
+                <tr>
+                  <th scope="row">Templates &amp; logs</th>
+                  <td data-label="Self-Hosted">12 ready templates, custom HTML, private delivery logs (up to 7 days)</td>
+                  <td data-label="Free Hosted (Vercel)">12 ready templates, custom HTML, private delivery logs (up to 7 days)</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="pub-section" aria-labelledby="compareHeading">
+          <h2 id="compareHeading">Provider comparison</h2>
+
+          <div class="pub-table-wrap">
+            <table class="pub-table pub-compare-table" aria-labelledby="compareHeading">
+              <thead>
+                <tr>
+                  <th scope="col">Feature</th>
+                  <th scope="col" class="pub-col-self">
+                    <img src="/logo.png" alt="dOTPost" class="pub-table-logo" width="78" height="18" />
+                  </th>
+                  <th scope="col">Resend</th>
+                  <th scope="col">Supabase Auth</th>
+                  <th scope="col">Clerk</th>
+                  <th scope="col">SignOps</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <th scope="row">Paid plan starting price</th>
+                  <td data-label="dOTPost" class="pub-col-self">
+                    $0 from dOTPost
+                    <span class="pub-cell-sub">Optional Workspace from $7/user/mo</span>
+                  </td>
+                  <td data-label="Resend">
+                    $20 / month
+                    <span class="pub-cell-sub">50,000 emails / month</span>
+                  </td>
+                  <td data-label="Supabase Auth">
+                    $25 / month
+                    <span class="pub-cell-sub">100,000 monthly users</span>
+                  </td>
+                  <td data-label="Clerk">
+                    $25 / month
+                    <span class="pub-cell-sub">Pro tier</span>
+                  </td>
+                  <td data-label="SignOps">
+                    $6.99 / month
+                    <span class="pub-cell-sub">2,000 email codes / month</span>
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">Free sending or user limit</th>
+                  <td data-label="dOTPost" class="pub-col-self">
+                    Up to 1,000 codes / day
+                    <span class="pub-cell-sub">100–500/day hosted; up to 2,000/day self-hosted</span>
+                  </td>
+                  <td data-label="Resend">
+                    3,000 emails / month
+                    <span class="pub-cell-sub">100 / day cap</span>
+                  </td>
+                  <td data-label="Supabase Auth">
+                    50,000 monthly users
+                    <span class="pub-cell-sub">2 emails / hr on built-in mail</span>
+                  </td>
+                  <td data-label="Clerk">
+                    50,000 monthly users
+                  </td>
+                  <td data-label="SignOps">
+                    500 email codes / month
+                  </td>
+                </tr>
+                <tr>
+                  <th scope="row">Per-email fee</th>
+                  <td data-label="dOTPost" class="pub-col-self">$0</td>
+                  <td data-label="Resend">Paid overages above plan</td>
+                  <td data-label="Supabase Auth">
+                    $0
+                    <span class="pub-cell-sub">Own mail provider needed for live apps</span>
+                  </td>
+                  <td data-label="Clerk">Included in user pricing</td>
+                  <td data-label="SignOps">Usage fee past monthly allowance</td>
+                </tr>
+                <tr>
+                  <th scope="row">Ready 6-digit OTP send &amp; verify</th>
+                  <td data-label="dOTPost" class="pub-col-self">Yes</td>
+                  <td data-label="Resend">
+                    No
+                    <span class="pub-cell-sub">Sends email only; you build code checks</span>
+                  </td>
+                  <td data-label="Supabase Auth">Yes</td>
+                  <td data-label="Clerk">Yes</td>
+                  <td data-label="SignOps">Yes</td>
+                </tr>
+                <tr>
+                  <th scope="row">Expiry &amp; wrong-guess protection</th>
+                  <td data-label="dOTPost" class="pub-col-self">5 min expiry, 5 tries max</td>
+                  <td data-label="Resend">You build it</td>
+                  <td data-label="Supabase Auth">Built in</td>
+                  <td data-label="Clerk">Built in</td>
+                  <td data-label="SignOps">Built in</td>
+                </tr>
+                <tr>
+                  <th scope="row">Email templates</th>
+                  <td data-label="dOTPost" class="pub-col-self">12 ready templates + custom HTML</td>
+                  <td data-label="Resend">Custom HTML / React</td>
+                  <td data-label="Supabase Auth">Custom HTML</td>
+                  <td data-label="Clerk">Editable templates</td>
+                  <td data-label="SignOps">Built-in templates</td>
+                </tr>
+                <tr>
+                  <th scope="row">Open source &amp; self-hostable</th>
+                  <td data-label="dOTPost" class="pub-col-self">Yes (MIT)</td>
+                  <td data-label="Resend">No</td>
+                  <td data-label="Supabase Auth">Yes</td>
+                  <td data-label="Clerk">No</td>
+                  <td data-label="SignOps">No</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <p class="pub-footnote">
+            Prices reflect published standard plans as of Dec 29, 2026. dOTPost is designed for Primary Inbox placement when used with Google Workspace and proper domain DNS, though actual delivery depends on your domain reputation. Full setup and API docs live in the
+            <a href="https://github.com/notavishek/dOTPost#readme" target="_blank" rel="noopener noreferrer">GitHub repository</a>.
+          </p>
+        </section>
+      </article>
+    </main>
+
+    <footer class="site-footer">
+      <div class="wrap footer-inner">
+        <div class="footer-brand">
+          <a href="/" class="footer-logo-link" aria-label="dOTPost home">
+            <img src="/logo.png" alt="dOTPost" class="footer-logo" width="88" height="20" />
+          </a>
+          <span class="footer-sep" aria-hidden="true">·</span>
+          <span class="footer-credit">
+            MIT License · Built by <a href="https://avishek.ami.bd" target="_blank" rel="noopener noreferrer">Avishek</a>
+          </span>
+        </div>
+        <nav class="footer-links" aria-label="Footer">
+          <a href="/">Overview</a>
+          <a href="/studio">Templates</a>
+          <a href="/free-email-otp-api">Pricing</a>
+          <a href="https://github.com/notavishek/dOTPost" target="_blank" rel="noopener noreferrer">GitHub</a>
+        </nav>
+      </div>
+    </footer>
+  </body>
+</html>

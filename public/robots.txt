@@ -1,0 +1,35 @@
+# dOTPost robots.txt — allows public discovery pages only; blocks OTP, API, auth, and app routes.
+# Manual owner step: verify https://dotpost.asf.run in Google Search Console and Bing Webmaster Tools
+# and submit https://dotpost.asf.run/sitemap.xml (see docs/SEO.md).
+
+User-agent: OAI-SearchBot
+Allow: /
+Disallow: /otp
+Disallow: /otp/
+Disallow: /api
+Disallow: /api/
+Disallow: /auth
+Disallow: /auth/
+Disallow: /dashboard
+Disallow: /dashboard/
+Disallow: /studio
+Disallow: /keys
+Disallow: /login
+Disallow: /signup
+
+User-agent: *
+Allow: /
+Disallow: /otp
+Disallow: /otp/
+Disallow: /api
+Disallow: /api/
+Disallow: /auth
+Disallow: /auth/
+Disallow: /dashboard
+Disallow: /dashboard/
+Disallow: /studio
+Disallow: /keys
+Disallow: /login
+Disallow: /signup
+
+Sitemap: https://dotpost.asf.run/sitemap.xml

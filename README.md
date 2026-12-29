@@ -1,11 +1,17 @@
+free open-source email OTP API for Node.js
+
 <p align="center">
   <a href="https://dotpost.asf.run">
-    <img src="public/logo.png" alt="dOTPost" height="46" />
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="public/logo-dark.png" />
+      <source media="(prefers-color-scheme: light)" srcset="public/logo.png" />
+      <img src="public/logo.png" alt="dOTPost" height="46" />
+    </picture>
   </a>
 </p>
 
 <p align="center">
-  <strong>Open-source Email OTP verification microservice — built for Primary Inbox delivery, atomic single-use security, and zero extra email SaaS bills.</strong>
+  <strong>dOTPost sends and verifies 6-digit email OTP codes from your own Google Workspace mailbox — designed for Primary Inbox placement with SPF/DKIM/DMARC and no per-email fees.</strong>
 </p>
 
 <p align="center">
@@ -133,6 +139,8 @@ npm start
 ---
 
 ## Quick Integration Snippets
+
+> **No npm client package:** **dOTPost** is a plain REST + JSON API with no official npm client package to install or maintain. Call `POST /otp/send` and `POST /otp/verify` directly with Node.js built-in `fetch` (see the snippet below).
 
 <details>
 <summary><strong>Node.js (18+, zero extra packages)</strong></summary>
@@ -307,5 +315,5 @@ Security and deliverability come first — read [CONTRIBUTING.md](CONTRIBUTING.m
 ---
 
 <p align="center">
-  MIT Licensed · Built by <a href="https://avishek.ami.bd">Avishek</a>
+  <a href="LICENSE">MIT License</a> · Built by <a href="https://avishek.ami.bd">Avishek</a>
 </p>

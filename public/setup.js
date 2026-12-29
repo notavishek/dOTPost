@@ -384,30 +384,59 @@ async function updatePreview() {
 
   const deliv = res.data.deliverability;
   if (deliv) {
-    $('pvDeliverability').hidden = false;
-    $('pvDeliverabilityGrade').textContent = `Grade ${deliv.grade} (${deliv.score}/100)`;
-    $('pvDeliverabilityGrade').className =
-      'deliverability-grade' + (deliv.score < 60 ? ' err' : deliv.score < 85 ? ' warn' : '');
-    $('pvDeliverabilityText').textContent =
-      deliv.warnings?.length > 0
-        ? `Deliverability X-Ray: ${deliv.warnings.length} ${deliv.warnings.length === 1 ? 'warning' : 'warnings'}`
-        : 'Deliverability X-Ray: all inbox checks passed';
+    const score = Math.max(0, Math.min(100, Number(deliv.score) || 0));
+    const warnCount = deliv.warnings?.length || 0;
+    const severity = score < 60 ? 'err' : score < 85 || warnCount > 0 ? 'warn' : 'ok';
 
-    // #4 Populate expandable X-Ray audit checklist
+    $('pvDeliverability').hidden = false;
+    $('pvDeliverabilityGrade').textContent = `${score} / 100`;
+    $('pvDeliverabilityGrade').className =
+      'deliverability-grade' + (severity === 'err' ? ' err' : severity === 'warn' ? ' warn' : '');
+
+    const dot = $('pvXrayDot');
+    if (dot) dot.className = `xray-dot ${severity}`;
+
+    const meterFill = $('pvXrayMeterFill');
+    if (meterFill) {
+      meterFill.style.width = `${score}%`;
+      meterFill.className = `xray-meter-fill ${severity}`;
+    }
+
+    const subj = String(res.data.subject || '').trim();
+    const lettersOnly = subj.replace(/[^A-Za-z]/g, '');
+    const isAllCaps = lettersOnly.length >= 6 && lettersOnly === lettersOnly.toUpperCase();
+    const hasSpamWarn = (deliv.warnings || []).some((w) => /spam|exclamation|dollar|ACT NOW|URGENT/i.test(w));
+    const linkCount = deliv.linkCount ?? 0;
+    const checks = [
+      { label: 'Includes a plain-text backup for all mail apps', ok: Boolean(res.data.text && res.data.text.trim()) },
+      { label: 'No hidden open-tracking pixels', ok: !deliv.hasTrackingPixel },
+      { label: 'No spam trigger words (like URGENT or $$$)', ok: !hasSpamWarn },
+      { label: 'Normal subject casing (not ALL CAPS)', ok: !isAllCaps },
+      {
+        label:
+          linkCount === 0
+            ? 'No links that could look like phishing'
+            : `${linkCount} ${linkCount === 1 ? 'link' : 'links'} found (keep at 2 or fewer)`,
+        ok: linkCount <= 2,
+      },
+      {
+        label: state.mode === 'custom' ? 'Custom HTML cleaned of unsafe scripts' : 'Clean, mail-client safe layout',
+        ok: true,
+      },
+    ];
+    const passedCount = checks.filter((c) => c.ok).length;
+
+    $('pvDeliverabilityText').textContent =
+      warnCount > 0 ? 'Spam risk detected' : 'Looks clean for Primary Inbox';
+    if ($('pvDeliverabilitySub')) {
+      $('pvDeliverabilitySub').textContent =
+        warnCount > 0
+          ? `${warnCount} ${warnCount === 1 ? 'item' : 'items'} may trigger spam filters`
+          : `${passedCount} of ${checks.length} spam & safety checks passed`;
+    }
+
     const xrayList = $('pvXrayList');
     if (xrayList) {
-      const subj = String(res.data.subject || '').trim();
-      const lettersOnly = subj.replace(/[^A-Za-z]/g, '');
-      const isAllCaps = lettersOnly.length >= 6 && lettersOnly === lettersOnly.toUpperCase();
-      const hasSpamWarn = (deliv.warnings || []).some((w) => /spam|exclamation|dollar|ACT NOW|URGENT/i.test(w));
-      const checks = [
-        { label: 'Plain-text multipart fallback included', ok: Boolean(res.data.text && res.data.text.trim()) },
-        { label: 'No open-tracking pixel (TRACK_OPENS=false)', ok: !deliv.hasTrackingPixel },
-        { label: 'No spam-trigger phrases or $$$ / !!!', ok: !hasSpamWarn },
-        { label: 'Sentence-case subject (no ALL CAPS)', ok: !isAllCaps },
-        { label: `Minimal link count (${deliv.linkCount ?? 0} links)`, ok: (deliv.linkCount ?? 0) <= 2 },
-        { label: state.mode === 'custom' ? 'Custom HTML allowlist sanitized' : 'Inline-CSS client-safe template', ok: true },
-      ];
       xrayList.innerHTML = '';
       for (const item of checks) {
         const li = document.createElement('li');
@@ -416,14 +445,14 @@ async function updatePreview() {
         label.textContent = item.label;
         const st = document.createElement('span');
         st.className = `xray-status ${item.ok ? 'pass' : 'warn'}`;
-        st.textContent = item.ok ? 'PASS' : 'WARN';
+        st.textContent = item.ok ? 'Good' : 'Fix';
         li.append(label, st);
         xrayList.appendChild(li);
       }
-      if (deliv.warnings?.length > 0 && $('pvXrayBody')?.hidden) {
+      if (warnCount > 0 && $('pvXrayBody')?.hidden) {
         $('pvXrayBody').hidden = false;
         $('pvXrayToggle')?.setAttribute('aria-expanded', 'true');
-        if ($('pvXrayCaret')) $('pvXrayCaret').textContent = 'Hide';
+        if ($('pvXrayCaret')) $('pvXrayCaret').textContent = 'Hide checks';
       }
     }
   }
@@ -823,14 +852,14 @@ $('pvDarkBtn')?.addEventListener('click', (e) => {
   e.currentTarget.textContent = isDark ? 'Light inbox' : 'Dark inbox';
 });
 
-// ---------- #4 Deliverability X-Ray Toggle ----------
+// ---------- #4 Inbox Safety Check Toggle ----------
 $('pvXrayToggle')?.addEventListener('click', () => {
   const body = $('pvXrayBody');
   if (!body) return;
   const opening = body.hidden;
   body.hidden = !opening;
   $('pvXrayToggle').setAttribute('aria-expanded', String(opening));
-  if ($('pvXrayCaret')) $('pvXrayCaret').textContent = opening ? 'Hide' : 'Inspect';
+  if ($('pvXrayCaret')) $('pvXrayCaret').textContent = opening ? 'Hide checks' : 'See checks';
 });
 
 // ---------- #2 Live Sender Domain DNS Inspector (POST /api/deliverability/check) ----------

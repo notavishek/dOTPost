@@ -19,6 +19,7 @@
           <nav class="nav" aria-label="Primary">
             <a href="/" class="nav-link active">Overview</a>
             <a href="/studio" class="nav-link">Templates</a>
+            <a href="/free-email-otp-api" class="nav-link">Pricing</a>
             <a href="/dashboard" class="nav-link" id="navLogsLink" hidden>Logs</a>
             <a href="/keys" class="nav-link" id="navKeysLink" hidden>Senders &amp; Keys</a>
           </nav>
@@ -73,13 +74,13 @@
               <div class="journey-digits-wrap">
                 <div class="journey-code-meta" id="jCodeMeta">One-time 6-digit code · Expires in 5 minutes · Never stored in plain text</div>
                 <div class="journey-digits" id="jDigits" aria-hidden="true">
-                  <span class="j-digit">4</span>
-                  <span class="j-digit">8</span>
-                  <span class="j-digit">2</span>
+                  <div class="j-drum" data-digit="4"><div class="j-drum-strip"><span>4</span><span>•</span><span>#</span><span>0</span><span>5</span><span>9</span><span>4</span><span>✓</span></div></div>
+                  <div class="j-drum" data-digit="8"><div class="j-drum-strip"><span>8</span><span>•</span><span>#</span><span>3</span><span>7</span><span>2</span><span>8</span><span>✓</span></div></div>
+                  <div class="j-drum" data-digit="2"><div class="j-drum-strip"><span>2</span><span>•</span><span>#</span><span>6</span><span>1</span><span>8</span><span>2</span><span>✓</span></div></div>
                   <span class="otp-sep">-</span>
-                  <span class="j-digit">9</span>
-                  <span class="j-digit">1</span>
-                  <span class="j-digit">7</span>
+                  <div class="j-drum" data-digit="9"><div class="j-drum-strip"><span>9</span><span>•</span><span>#</span><span>4</span><span>8</span><span>1</span><span>9</span><span>✓</span></div></div>
+                  <div class="j-drum" data-digit="1"><div class="j-drum-strip"><span>1</span><span>•</span><span>#</span><span>7</span><span>3</span><span>6</span><span>1</span><span>✓</span></div></div>
+                  <div class="j-drum" data-digit="7"><div class="j-drum-strip"><span>7</span><span>•</span><span>#</span><span>2</span><span>9</span><span>4</span><span>7</span><span>✓</span></div></div>
                 </div>
               </div>
 
@@ -189,6 +190,64 @@
                   <span class="j-chip j-chip-ok">Verified once</span>
                 </div>
               </article>
+            </div>
+          </div>
+
+          <!-- Companion Scroll Box: 3D Isometric Layer Explosion (Synced to same scroll) -->
+          <div class="journey-iso-card" aria-label="Three security layers expanding as you scroll">
+            <div class="iso-head">
+              <span class="iso-title">Inside every code · 3 protection layers</span>
+              <span class="iso-pill" id="jIsoStatus">01 · Locking code</span>
+            </div>
+            <div class="iso-body">
+              <div class="iso-scene" aria-hidden="true">
+                <div class="iso-stack" id="jIsoStack">
+                  <div class="iso-layer iso-layer-vault" id="jIsoL3">
+                    <div>
+                      <span class="iso-layer-kicker">Layer 3 · Vault</span>
+                      <strong class="iso-layer-name">Single-use 5-min lock</strong>
+                    </div>
+                    <span class="iso-layer-tag">••••••</span>
+                  </div>
+                  <div class="iso-layer iso-layer-tls" id="jIsoL2">
+                    <div>
+                      <span class="iso-layer-kicker">Layer 2 · Transport</span>
+                      <strong class="iso-layer-name">Your Workspace TLS</strong>
+                    </div>
+                    <span class="iso-layer-tag">SPF · DKIM</span>
+                  </div>
+                  <div class="iso-layer iso-layer-inbox" id="jIsoL1">
+                    <div>
+                      <span class="iso-layer-kicker">Layer 1 · Inbox</span>
+                      <strong class="iso-layer-name">Clean OTP email</strong>
+                    </div>
+                    <span class="iso-layer-code" id="jIsoCode">482-917</span>
+                  </div>
+                </div>
+              </div>
+              <div class="iso-legend" id="jIsoLegend">
+                <div class="iso-legend-item" data-layer="inbox">
+                  <span class="iso-legend-dot dot-inbox"></span>
+                  <div>
+                    <strong>Layer 1 · Clean Inbox Email</strong>
+                    <span>No tracking pixels, stripped HTML, clear 6-digit code.</span>
+                  </div>
+                </div>
+                <div class="iso-legend-item" data-layer="tls">
+                  <span class="iso-legend-dot dot-tls"></span>
+                  <div>
+                    <strong>Layer 2 · Your Workspace TLS</strong>
+                    <span>Sent directly from your domain with SPF, DKIM &amp; DMARC.</span>
+                  </div>
+                </div>
+                <div class="iso-legend-item" data-layer="vault">
+                  <span class="iso-legend-dot dot-vault"></span>
+                  <div>
+                    <strong>Layer 3 · Single-Use Vault</strong>
+                    <span>Masked as ••••••, expires in 5 min, burned after 1 match.</span>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -383,6 +442,7 @@ npm install &amp;&amp; npm start</code></pre>
         <nav class="footer-links" aria-label="Footer">
           <a href="/">Overview</a>
           <a href="/studio">Templates</a>
+          <a href="/free-email-otp-api">Pricing</a>
           <a href="https://github.com/notavishek/dOTPost" target="_blank" rel="noopener noreferrer">GitHub</a>
         </nav>
       </div>

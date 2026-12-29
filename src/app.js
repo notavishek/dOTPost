@@ -2320,7 +2320,7 @@ export function createApp({
   app.get('/keys', uiHeaders, servePage(KEYS_HTML, '/keys.html'));
   app.get('/login', uiHeaders, servePage(LOGIN_HTML, '/login.html'));
   app.get('/signup', uiHeaders, servePage(SIGNUP_HTML, '/signup.html'));
-  app.use(uiHeaders, express.static(PUBLIC_DIR));
+  app.use(uiHeaders, express.static(PUBLIC_DIR, { extensions: ['html'] }));
 
   app.use((req, res) => res.status(404).json({ error: 'Not found' }));
 
