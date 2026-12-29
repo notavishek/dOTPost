@@ -121,7 +121,7 @@ $('copyCloneBtn')?.addEventListener('click', async (e) => {
         clearInterval(timerId);
         boxes.forEach((b) => (b.disabled = true));
         setStep(3, 'err', nowTime(), 'Expired');
-        showPgFeedback('Invalid or expired OTP — 5-minute TTL elapsed.', false);
+        showPgFeedback('This code expired after 5 minutes. Click "Send test code" to get a new one.', false);
       }
     }, 1000);
   }
@@ -138,7 +138,7 @@ $('copyCloneBtn')?.addEventListener('click', async (e) => {
       });
       wrongBtn.disabled = true;
       autofillBtn.disabled = true;
-      showPgFeedback('Verified! Challenge consumed atomically (single-use).', true);
+      showPgFeedback('Code verified. It has been deleted right away so it cannot be reused.', true);
       setStep(3, 'ok', nowTime(), 'Verified');
     } else {
       attempts += 1;
@@ -152,10 +152,10 @@ $('copyCloneBtn')?.addEventListener('click', async (e) => {
         boxes.forEach((b) => (b.disabled = true));
         wrongBtn.disabled = true;
         autofillBtn.disabled = true;
-        showPgFeedback('Invalid or expired OTP — challenge destroyed after 5 failed attempts.', false);
-        setStep(3, 'err', nowTime(), 'Exhausted');
+        showPgFeedback('Too many wrong tries. This code is no longer valid — click "Send test code" for a new one.', false);
+        setStep(3, 'err', nowTime(), 'Locked out');
       } else {
-        showPgFeedback('Invalid or expired OTP — generic 400 error (no remaining guesses leaked).', false);
+        showPgFeedback('Invalid or expired code. Check the 6 digits and try again.', false);
         clearWrongTimerId = setTimeout(() => {
           boxes.forEach((b) => {
             b.value = '';
