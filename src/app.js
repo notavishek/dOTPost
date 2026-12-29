@@ -1065,6 +1065,31 @@ export function createApp({
     }
   });
 
+  const enforceTurnstile = async (req, res, expectedAction, email) => {
+    if (!turnstileEnabled) return true;
+    const turnstileToken =
+      typeof req.body?.['cf-turnstile-response'] === 'string'
+        ? req.body['cf-turnstile-response'].trim()
+        : '';
+    const check = await verifyTurnstileToken(req, turnstileToken, expectedAction);
+    if (!check.ok) {
+      if (check.missing) {
+        res.status(400).json({
+          error: 'Please complete the human verification challenge.',
+          code: 'TURNSTILE_REQUIRED',
+        });
+        return false;
+      }
+      await writeAudit(req, `auth.${expectedAction}_turnstile_failed`, null, { email });
+      res.status(403).json({
+        error: 'Human verification failed. Please complete the challenge again.',
+        code: 'TURNSTILE_FAILED',
+      });
+      return false;
+    }
+    return true;
+  };
+
   app.post('/auth/signup', requireAuthEnabled, authIpLimiter, async (req, res) => {
     const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
@@ -1076,27 +1101,7 @@ export function createApp({
     if (passErr) return res.status(400).json({ error: passErr });
 
     if (!(await checkEmailAuthLimit(req, res, email))) return;
-
-    if (turnstileEnabled) {
-      const turnstileToken =
-        typeof req.body?.['cf-turnstile-response'] === 'string'
-          ? req.body['cf-turnstile-response'].trim()
-          : '';
-      const check = await verifyTurnstileToken(req, turnstileToken, 'signup');
-      if (!check.ok) {
-        if (check.missing) {
-          return res.status(400).json({
-            error: 'Please complete the human verification challenge.',
-            code: 'TURNSTILE_REQUIRED',
-          });
-        }
-        await writeAudit(req, 'auth.signup_turnstile_failed', null, { email });
-        return res.status(403).json({
-          error: 'Human verification failed. Please complete the challenge again.',
-          code: 'TURNSTILE_FAILED',
-        });
-      }
-    }
+    if (!(await enforceTurnstile(req, res, 'signup', email))) return;
 
     const passwordHash = await hashPassword(password);
     const createdAt = now();
@@ -1140,6 +1145,7 @@ export function createApp({
       return res.status(400).json({ error: 'Email and password are required' });
     }
     if (!(await checkEmailAuthLimit(req, res, email))) return;
+    if (!(await enforceTurnstile(req, res, 'login', email))) return;
 
     const user = await store.getUserByEmail(email);
     const valid = user ? await verifyPassword(user.passwordHash, password) : false;

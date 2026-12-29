@@ -761,3 +761,63 @@ test('GET /api/dashboard/logs supports days filter up to 7 days', async (t) => {
   const all = await (await fetch(`${base}/api/dashboard/logs`)).json();
   assert.equal(all.filteredTotal, 4);
 });
+
+test('Turnstile enforces server-side siteverify on POST /auth/login (action: login) when keys are set', async (t) => {
+  let nextOutcome = { ok: true, json: async () => ({ success: true, action: 'signup', hostname: 'dotpost.example.com' }) };
+
+  const { base } = await startServer(t, {
+    enableAuth: true,
+    baseUrl: 'https://dotpost.example.com',
+    turnstile: {
+      siteKey: '0x4AAAAAA_sitekey',
+      secretKey: '0x4AAAAAA_secret',
+      hostnames: ['dotpost.example.com'],
+    },
+    turnstileFetch: async () => nextOutcome,
+  });
+
+  // Create account with valid signup Turnstile token
+  const signup = await fetch(`${base}/auth/signup`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      email: 'login-turnstile@example.com',
+      password: 'StrongPassword123!',
+      'cf-turnstile-response': 'signup-tok',
+    }),
+  });
+  assert.equal(signup.status, 201);
+
+  // /login CSP allows Turnstile script and iframe
+  const loginPage = await fetch(`${base}/login`);
+  const csp = loginPage.headers.get('content-security-policy') || '';
+  assert.match(csp, /script-src[^;]*https:\/\/challenges\.cloudflare\.com/);
+  assert.match(csp, /frame-src[^;]*https:\/\/challenges\.cloudflare\.com/);
+
+  const postLogin = (token) =>
+    fetch(`${base}/auth/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        email: 'login-turnstile@example.com',
+        password: 'StrongPassword123!',
+        ...(token !== undefined ? { 'cf-turnstile-response': token } : {}),
+      }),
+    });
+
+  // 1. Missing token -> 400 TURNSTILE_REQUIRED
+  const missing = await postLogin(undefined);
+  assert.equal(missing.status, 400);
+  assert.equal((await missing.json()).code, 'TURNSTILE_REQUIRED');
+
+  // 2. Wrong action ('signup' instead of 'login') -> 403 TURNSTILE_FAILED
+  nextOutcome = { ok: true, json: async () => ({ success: true, action: 'signup', hostname: 'dotpost.example.com' }) };
+  const wrongAction = await postLogin('wrong-action-tok');
+  assert.equal(wrongAction.status, 403);
+  assert.equal((await wrongAction.json()).code, 'TURNSTILE_FAILED');
+
+  // 3. Valid login action token -> 200
+  nextOutcome = { ok: true, json: async () => ({ success: true, action: 'login', hostname: 'dotpost.example.com' }) };
+  const ok = await postLogin('valid-login-tok');
+  assert.equal(ok.status, 200);
+});

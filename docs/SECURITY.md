@@ -10,7 +10,7 @@
 
 # Security Architecture
 
-Security is enforced at every layer of **dOTPost** — from cold-start environment validation to atomic Redis Lua verification and strict HTML sanitization. Every control below is covered by automated regression tests in [`test/`](../test/) (**104 passing tests**).
+Security is enforced at every layer of **dOTPost** — from cold-start environment validation to atomic Redis Lua verification and strict HTML sanitization. Every control below is covered by automated regression tests in [`test/`](../test/) (**105 passing tests**).
 
 ---
 
@@ -90,12 +90,12 @@ For rate-limit and lockout keys **only** (never for SMTP delivery):
 - **Database TLS Verification:** Remote PostgreSQL connections enforce `rejectUnauthorized: true` by default (optional custom CA via `DATABASE_CA_CERT`).
 - **Saved Sender Passwords:** Encrypted with **AES-256-GCM** using dedicated `ENCRYPTION_KEY` (random 12-byte IV + 16-byte authentication tag per write). Never returned by any API endpoint.
 - **API Keys:** Generated with 192 bits of entropy (`otp_live_…`), displayed once at creation, and stored exclusively as SHA-256 hashes.
-- **Signup Bot Protection (Optional Cloudflare Turnstile):** Enabled automatically when both `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` (or `TURNSTILE_SECRET`) are set. `POST /auth/signup` verifies `cf-turnstile-response` server-side against `https://challenges.cloudflare.com/turnstile/v0/siteverify`, checking `success === true`, `action === "signup"`, and expected hostnames (failing closed on network/HTTP errors).
+- **Auth Bot Protection (Optional Cloudflare Turnstile):** Enabled automatically when both `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` (or `TURNSTILE_SECRET`) are set. `POST /auth/signup` (`action: "signup"`) and `POST /auth/login` (`action: "login"`) verify `cf-turnstile-response` server-side against `https://challenges.cloudflare.com/turnstile/v0/siteverify`, checking `success === true`, matching `action`, and expected hostnames (failing closed on network/HTTP errors).
 - **Headers & CSP:**
   ```text
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'
   ```
-  *(When Turnstile is enabled—and on `/signup` in `vercel.json`—CSP additionally permits `https://challenges.cloudflare.com` in `script-src`, `frame-src`, and `connect-src`.)*
+  *(When Turnstile is enabled—and on `/signup` and `/login` in `vercel.json`—CSP additionally permits `https://challenges.cloudflare.com` in `script-src`, `frame-src`, and `connect-src`.)*
 - **Multi-Tenant Isolation & Self-Hosted Default-Deny Logs:** Every database query for senders, API keys, and logs filters strictly by `user_id` (and Supabase PostgreSQL schemas enable Row-Level Security). Self-hosted logs are **never** public by default — exposing unauthenticated local logs requires an explicit `ALLOW_PUBLIC_DASHBOARD=true` opt-in (always ignored on Vercel, `NODE_ENV=production`, or whenever `DASHBOARD_PASSWORD` is set).

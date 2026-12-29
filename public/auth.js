@@ -54,7 +54,7 @@ function loadTurnstileScript() {
 }
 
 async function initTurnstileWidget(siteKey) {
-  if (mode !== 'signup' || !siteKey) return;
+  if ((mode !== 'signup' && mode !== 'login') || !siteKey) return;
   const field = $('turnstileField');
   const target = $('turnstileWidget');
   if (!field || !target) return;
@@ -65,7 +65,7 @@ async function initTurnstileWidget(siteKey) {
     const isDark = document.documentElement.dataset.theme === 'dark';
     turnstileWidgetId = api.render(target, {
       sitekey: siteKey,
-      action: 'signup',
+      action: mode === 'signup' ? 'signup' : 'login',
       theme: isDark ? 'dark' : 'light',
       callback: (token) => {
         turnstileToken = token || '';
@@ -260,6 +260,9 @@ function setLoginView(view) {
   if (confirmForm) confirmForm.hidden = view !== 'confirm';
   if (oauthGroup) oauthGroup.hidden = !isLogin;
   if (authDivider) authDivider.hidden = !isLogin;
+  if (isLogin && providerState.turnstileEnabled && !turnstileToken) {
+    resetTurnstileWidget();
+  }
 
   if (titleEl && subEl) {
     if (isLogin) {
@@ -498,13 +501,14 @@ $('authForm')?.addEventListener('submit', async (e) => {
       $('authPasswordConfirm').focus();
       return;
     }
-    if (providerState.turnstileEnabled && !turnstileToken) {
-      showError('Please complete the human verification challenge.');
-      return;
-    }
   } else if (!password) {
     showError('Enter your password.');
     $('authPassword').focus();
+    return;
+  }
+
+  if (providerState.turnstileEnabled && !turnstileToken) {
+    showError('Please complete the human verification challenge.');
     return;
   }
 
@@ -516,7 +520,7 @@ $('authForm')?.addEventListener('submit', async (e) => {
   try {
     const endpoint = mode === 'signup' ? '/auth/signup' : '/auth/login';
     const payload = { email, password };
-    if (mode === 'signup' && providerState.turnstileEnabled) {
+    if (providerState.turnstileEnabled) {
       payload['cf-turnstile-response'] = turnstileToken;
     }
     const res = await fetch(endpoint, {
@@ -526,7 +530,7 @@ $('authForm')?.addEventListener('submit', async (e) => {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      if (mode === 'signup' && providerState.turnstileEnabled) resetTurnstileWidget();
+      if (providerState.turnstileEnabled) resetTurnstileWidget();
       showError(
         res.status === 429
           ? 'Too many attempts. Wait 15 minutes and try again.'
@@ -536,7 +540,7 @@ $('authForm')?.addEventListener('submit', async (e) => {
     }
     window.location.href = '/dashboard';
   } catch {
-    if (mode === 'signup' && providerState.turnstileEnabled) resetTurnstileWidget();
+    if (providerState.turnstileEnabled) resetTurnstileWidget();
     showError('Could not reach the dOTPost server. Check that it is running and try again.');
   } finally {
     btn.disabled = false;
